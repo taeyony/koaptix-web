@@ -8,6 +8,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getPublicPageBoard, PUBLIC_SITE_ORIGIN, publicRegionLabel } from "../../lib/koaptix/publicPageData";
+import { getHomeRankDate } from "../../lib/koaptix/queries";
 import { formatKrwCompact } from "../../lib/formatters";
 import { complexDirectoryHref, publishedDirectoryHref } from "../../lib/koaptix/regionComplexDirectory";
 import { parseComparisonIds, isComparisonDate } from "../../lib/koaptix/complexShare";
@@ -117,6 +118,7 @@ export default async function RankingPage({
   // Keep the ranking HTML shell lightweight; the client board keeps the TOP1000
   // contract by fetching the full payload through /api/ranking after hydration.
   const items: RankingItem[] = [];
+  const edition = universeUnavailable ? null : await getHomeRankDate(universeCode).catch(() => null);
 
   return (
     <main
@@ -164,6 +166,8 @@ export default async function RankingPage({
               key={universeCode}
               items={items}
               initialUniverseCode={universeCode}
+              initialLatestBoardDate={edition?.snapshot_date}
+              initialPublishedAt={edition?.published_at}
               title="공개 랭킹"
               apiBasePath="/api/ranking"
               boardLimit={1000}

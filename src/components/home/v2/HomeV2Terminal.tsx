@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import RankingDataDates from "../RankingDataDates";
 import Link from "next/link";
 
 import type { HomeIndexChartPayload } from "../../../lib/koaptix/queries";
@@ -43,7 +44,10 @@ export function HomeV2Terminal({
       </header>
 
       <div className="v3-shell v3-market-grid">
-        <Suspense fallback={<p role="status" className="py-7 text-xs text-muted">랭킹 준비 중</p>}>
+        <Suspense fallback={<div className="py-7 text-xs text-muted">
+          <RankingDataDates snapshotDate={edition?.snapshotDate ?? null} publishedAt={edition?.publishedAt} pending />
+          <p role="status">랭킹 준비 중</p>
+        </div>}>
           <HomeV2LiveBoard initialEdition={edition} key={universeCode} universeCode={universeCode} universeLabel={universeLabel} universeUnavailable={universeUnavailable}>
             <div className="oy-home-feature"><FeaturedInsight /></div>
             <HomeV2MarketOverview key={universeCode} index={index} universeCode={universeCode} universeLabel={universeLabel} universeUnavailable={universeUnavailable}>

@@ -56,6 +56,7 @@ interface RankingBoardClientProps {
   initialUniverseCode?: string;
   boardError?: string | null;
   initialLatestBoardDate?: string | null;
+  initialPublishedAt?: string | null;
 
   title?: string;
   apiBasePath?: string;
@@ -291,7 +292,10 @@ function buildLocalRankingPayload(
       fallbackUsed: delivery?.fallbackUsed ?? false,
       degraded: delivery?.degraded ?? false,
       latestBoardDate: delivery?.latestBoardDate ?? null,
-      publishedAt: publicationForBoard(universeCode, delivery?.latestBoardDate ?? null, undefined, items[0]),
+      publishedAt: publicationForBoard(universeCode, delivery?.latestBoardDate ?? null, {
+        renderedUniverseCode: delivery?.renderedUniverseCode ?? universeCode,
+        published_at: delivery?.publishedAt,
+      }, items[0]),
       reason: delivery?.reason ?? null,
     },
   };
@@ -526,6 +530,7 @@ export function RankingBoardClient({
   initialUniverseCode = DEFAULT_UNIVERSE_CODE,
   boardError,
   initialLatestBoardDate = null,
+  initialPublishedAt = null,
 
   title = "KOAPTIX 500",
   apiBasePath = "/api/rankings",
@@ -576,7 +581,8 @@ export function RankingBoardClient({
           source: items.length > 0 ? "server_seed" : "client_pending",
           cacheState: items.length > 0 ? "server_seed" : "miss",
           fallbackMode: boardError ? "server_seed_degraded" : "none",
-          latestBoardDate: initialLatestBoardDate,
+          latestBoardDate: urlUniverseCode === initialUniverseCode ? initialLatestBoardDate : null,
+          publishedAt: urlUniverseCode === initialUniverseCode ? initialPublishedAt : null,
         }).delivery,
     );
   const [liveBoardError, setLiveBoardError] = useState<string | null>(
@@ -651,7 +657,7 @@ export function RankingBoardClient({
 
   const initialItemsRef = useRef(items);
   const initialBoardErrorRef = useRef(boardError ?? null);
-  const initialLatestBoardDateRef = useRef(initialLatestBoardDate);
+  const initialDatesRef = useRef({ universe: initialUniverseCode, latestBoardDate: initialLatestBoardDate, publishedAt: initialPublishedAt });
   const initializedFromServerRef = useRef(false);
   const acceptedBoardPublicationsRef = useRef<Record<string, KoaptixPublicationSelectionIdentity>>({});
   const boardCacheRef = useRef<Partial<Record<string, RankingBoardPayload>>>(
@@ -950,6 +956,7 @@ export function RankingBoardClient({
       initializedFromServerRef.current = true;
 
       const initialItems = initialItemsRef.current;
+      const dates = initialDatesRef.current.universe === boardUniverseCode ? initialDatesRef.current : null;
       const initialBoardError = initialBoardErrorRef.current;
 
       setBoardItems(initialItems);
@@ -985,7 +992,8 @@ export function RankingBoardClient({
             fallbackMode: "none",
             fallbackUsed: false,
             degraded: false,
-            latestBoardDate: initialLatestBoardDateRef.current,
+            latestBoardDate: dates?.latestBoardDate,
+            publishedAt: dates?.publishedAt,
             reason: null,
           },
         );
@@ -1006,6 +1014,8 @@ export function RankingBoardClient({
           fallbackMode: initialBoardError ? "server_seed_degraded" : "none",
           fallbackUsed: Boolean(initialBoardError),
           degraded: Boolean(initialBoardError),
+          latestBoardDate: dates?.latestBoardDate,
+          publishedAt: dates?.publishedAt,
           reason: initialBoardError,
         }).delivery,
       );

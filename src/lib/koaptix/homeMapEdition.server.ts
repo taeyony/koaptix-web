@@ -10,10 +10,10 @@ export async function readHomeMapEdition(scope: string): Promise<HomeMapEdition 
   try {
     // Call the same public-view handler in process so the first render uses one edition.
     const request = new NextRequest("https://koaptix.invalid/api/map?aggregation=top1000&universe_code="+encodeURIComponent(scope));
-    const [response, rank] = await Promise.all([readMap(request),getHomeRankDate(scope)]);
+    const [response, rank] = await Promise.all([readMap(request).catch(() => null), getHomeRankDate(scope)]);
     if (!rank) return null;
     const dates={snapshotDate:rank.snapshot_date,publishedAt:rank.published_at};
-    if (!response.ok) return {...dates,copy:"지역별 공표 합계를 확인 중이에요."};
+    if (!response?.ok) return {...dates,copy:"지역별 공표 합계를 확인 중이에요."};
     const payload = await response.json();
     const summary = summarizePublishedMap(payload, scope);
     if (!summary || rank.publication_event_id !== payload.publication_event_id) return {...dates,copy:"순위와 같은 공표 행사의 지도 집계를 확인 중이에요."};
