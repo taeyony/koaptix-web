@@ -1,3 +1,6 @@
+import { getLocalSaleSnapshot, getPublishedFactsRank, factsPublicationCoverage } from "../../../lib/koaptix/complexFacts.server";
+import { readPriceProvenance } from "../../../lib/koaptix/priceProvenance";
+import { withVerifiedPropertyProfile } from "../../../lib/koaptix/verifiedPropertyProfile";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
@@ -26,6 +29,8 @@ import type {
 } from "../../../lib/koaptix/regionAliasV1.types";
 import {
   DISCOVERY_REGION_FALLBACK_CANDIDATE_CAP,
+  SEARCH_NAME_LOOKUP_INCOMPLETE,
+  SEARCH_PARTIAL_RESULTS_MESSAGE,
   dedupeDiscoveryByComplexId,
   getDiscoveryRegionEvidencePriority,
   getMissingDiscoveryRegionComplexIds,
@@ -35,8 +40,9 @@ import {
   type DiscoveryRegionEvidence,
 } from "../../../lib/koaptix/discoverySearch";
 import { hydrateDiscoveryRegionFallbacks } from "../../../lib/koaptix/discoverySearch.server";
-import { loadPublishedNameMatches, type PublishedNameSearchRow } from "../../../lib/koaptix/publishedNameSearch.server";
+import { loadPublishedNameMatches, regionalPublishedNameQuery, type PublishedNameSearchRow } from "../../../lib/koaptix/publishedNameSearch.server";
 import { matchesComplexNameQuery } from "../../../lib/koaptix/nameSearch";
+import { directoryCard, fitsLocation, planDirectory, searchDirectory, searchFactsByLiteralAddress, searchRegionalMaster, searchVerifiedDirectory, sortHits } from "../../../lib/koaptix/scopedDirectory.server";
 import {
   buildBoundedKoreaRankAuthoritySeedPlan,
   fetchBoundedKoreaRankAuthorityRows,
@@ -53,6 +59,7 @@ import {
   LEGACY_DISCOVERY_REGION_CONTEXT_TERMS as DISCOVERY_REGION_CONTEXT_TERMS,
   LEGACY_OPERATIONAL_MACRO_SGG_PREFIX as DISCOVERY_MACRO_SGG_PREFIX,
   LEGACY_REGION_AUXILIARY_CANDIDATES as REGION_AUXILIARY_CANDIDATES,
+  districtMatchesSearchScope,
   getLegacyOperationalMacroRegionCodePrefix,
   type LegacyDiscoveryFixtureSeed,
 } from "../../../lib/koaptix/regionAliasLegacyCompatibility";
@@ -545,22 +552,11 @@ function regionMapMatchesDiscoveryScope(
   const sggCode = normalizeSearchToken(regionMap.sgg_cd);
   const lawdCode = normalizeSearchToken(regionMap.lawd_cd);
 
-  if (effectiveRegionCode) {
-    return (
-      sggCode === effectiveRegionCode || lawdCode.startsWith(effectiveRegionCode)
-    );
-  }
-
-  if (universeCode === DEFAULT_UNIVERSE_CODE) return true;
-
-  const scopeCode = sggPrefixForDiscoveryUniverse(universeCode);
+  const scopeCode = effectiveRegionCode || sggPrefixForDiscoveryUniverse(universeCode);
   if (!scopeCode) return true;
-
-  if (/^SGG_\d{5}$/.test(universeCode)) {
-    return sggCode === scopeCode || lawdCode.startsWith(scopeCode);
-  }
-
-  return sggCode.startsWith(scopeCode) || lawdCode.startsWith(scopeCode);
+  if (/^\d{5}$/.test(sggCode)) return districtMatchesSearchScope(sggCode, scopeCode);
+  const lawdDistrict = /^\d{5}(?:\d{5})?$/.test(lawdCode) ? lawdCode.slice(0, 5) : "";
+  return districtMatchesSearchScope(lawdDistrict, scopeCode);
 }
 
 function intersectDiscoveryIds(left: Set<string>, right: Set<string>) {
@@ -825,7 +821,8 @@ function getDiscoveryFixtureSeeds(
 ) {
   const selectedSggCode = /^SGG_(\d{5})$/.exec(universeCode)?.[1] ?? null;
   const hasCompatibleCanonicalSggScope =
-    selectedSggCode !== null && effectiveRegionCode === selectedSggCode;
+    selectedSggCode !== null && effectiveRegionCode !== null &&
+    /^\d{5}$/.test(effectiveRegionCode) && districtMatchesSearchScope(selectedSggCode, effectiveRegionCode);
   if (
     !DISCOVERY_COMPATIBLE_UNIVERSE_CODES.has(universeCode) &&
     !hasCompatibleCanonicalSggScope
@@ -874,20 +871,33 @@ async function fetchDiscoveryEvidenceSet(
 async function fetchDiscoveryLatestBoardSet(
   supabase: ReturnType<typeof createDiscoverySupabase>,
   complexIds: string[],
+  universeCode: string,
+  publication: KoaptixPublicationSelectionIdentity,
 ) {
   if (complexIds.length === 0) return new Set<string>();
 
   const { data, error } = await supabase
-    .from("v_koaptix_latest_universe_rank_board_u")
-    .select("complex_id")
+    .from("v_koaptix_latest_board_read_model_published")
+    .select("complex_id,generation_id,publication_version,publication_event_id,published_at,surface_code,universe_code,snapshot_date")
+    .eq("surface_code", "UNIVERSE_SERVICE")
+    .eq("universe_code", universeCode)
+    .gte("rank_all", 1)
+    .lte("rank_all", 1000)
     .in("complex_id", complexIds)
-    .limit(complexIds.length * 4);
+    .limit(complexIds.length);
 
-  if (error) {
-    console.info("[API /api/search] discovery latest-board evidence skipped", {
-      message: error.message,
-    });
-    return new Set<string>();
+  if (error) throw new Error("DISCOVERY_PUBLICATION_LOOKUP_FAILED");
+  if (data?.length) {
+    const identity = requireUniformUniverseServicePublication(data, universeCode);
+    if (identity.generation_id !== publication.generation_id ||
+        identity.publication_version !== publication.publication_version ||
+        identity.publication_event_id !== publication.publication_event_id ||
+        identity.published_at !== publication.published_at ||
+        identity.snapshot_date !== publication.snapshot_date ||
+        data.some(row => !complexIds.includes(String(row.complex_id))) ||
+        new Set(data.map(row => String(row.complex_id))).size !== data.length) {
+      throw new Error("DISCOVERY_PUBLICATION_CHANGED");
+    }
   }
 
   return complexIdSetFromRows(data);
@@ -900,6 +910,7 @@ async function loadGenericDiscoverySeeds(
   alreadyRankedIds: Set<string>,
   classification: SearchQueryClassification,
   effectiveRegionCode: string | null,
+  publication: KoaptixPublicationSelectionIdentity,
 ): Promise<DiscoverySeed[]> {
   if (!universeCode) return [];
   if (!shouldLoadGenericDiscoverySeeds(classification)) return [];
@@ -926,7 +937,6 @@ async function loadGenericDiscoverySeeds(
     marketCapIds,
     eligibilityIds,
     latestBoardIds,
-    detailIds,
   ] = await Promise.all([
     supabase
       .from("apt_complex")
@@ -970,13 +980,11 @@ async function loadGenericDiscoverySeeds(
       "complex_eligibility_snapshot",
       candidateIds,
     ),
-    fetchDiscoveryLatestBoardSet(supabase, candidateIds),
-    fetchDiscoveryEvidenceSet(
-      supabase,
-      "v_koaptix_complex_detail_sheet",
-      candidateIds,
-    ),
+    fetchDiscoveryLatestBoardSet(supabase, candidateIds, universeCode, publication),
   ]);
+  // Public detail now uses the same selected public TOP1000 as ranked search.
+  // Historical/internal detail existence must not hide an unranked candidate.
+  const detailIds = latestBoardIds;
 
   if (complexResult.error) throw complexResult.error;
   if (regionMapResult.error) throw regionMapResult.error;
@@ -1142,6 +1150,7 @@ async function loadDiscoveryCandidates(
   alreadyRankedIds: Set<string>,
   classification: SearchQueryClassification,
   effectiveRegionScope: EffectiveRegionScope | null,
+  publication: KoaptixPublicationSelectionIdentity,
 ): Promise<DiscoveryCandidate[]> {
   if (classification.discoveryMode === "DISABLED_FOR_BROAD_NATIONAL") {
     return [];
@@ -1165,6 +1174,7 @@ async function loadDiscoveryCandidates(
       alreadyRankedIds,
       classification,
       effectiveRegionScope?.regionCode ?? null,
+      publication,
     );
     const seeds = mergeDiscoverySeeds([...fixtureSeeds, ...genericSeeds]);
     if (seeds.length === 0) return [];
@@ -1183,7 +1193,6 @@ async function loadDiscoveryCandidates(
       marketCapIds,
       eligibilityIds,
       latestBoardIds,
-      detailIds,
     ] = await Promise.all([
       supabase
         .from("apt_complex")
@@ -1223,13 +1232,9 @@ async function loadDiscoveryCandidates(
         "complex_eligibility_snapshot",
         candidateIds,
       ),
-      fetchDiscoveryLatestBoardSet(supabase, candidateIds),
-      fetchDiscoveryEvidenceSet(
-        supabase,
-        "v_koaptix_complex_detail_sheet",
-        candidateIds,
-      ),
+      fetchDiscoveryLatestBoardSet(supabase, candidateIds, universeCode, publication),
     ]);
+    const detailIds = latestBoardIds;
 
     if (complexResult.error) throw complexResult.error;
     if (regionMapResult.error) throw regionMapResult.error;
@@ -1372,7 +1377,7 @@ async function loadDiscoveryCandidates(
       message: getErrorMessage(error),
     });
 
-    return [];
+    throw new Error("DISCOVERY_LOOKUP_FAILED");
   }
 }
 
@@ -1421,9 +1426,10 @@ function toNullableNumber(value: unknown): number | null {
 }
 
 function toRankingItem(
-  row: SearchBoardRow,
+  source: SearchBoardRow,
   fallbackUniverseCode: string,
 ): PublishedRankingItem {
+  const row = withVerifiedPropertyProfile(source);
   const buildYear = toNullableNumber(row.build_year ?? row.approval_year);
   const households = toNullableNumber(
     row.household_count ?? row.total_household_count ?? row.households,
@@ -1459,6 +1465,7 @@ function toRankingItem(
     legal_dong_name: row.legal_dong_name ?? "",
 
     marketCapKrw,
+    ...readPriceProvenance(row),
     market_cap_krw: marketCapKrw,
 
     marketCapTrillionKrw,
@@ -2432,10 +2439,21 @@ function buildRegionAliasFailClosedPayload(
   };
 }
 
+function discoveryPrice(candidate: DiscoveryCandidate): DiscoveryCandidate {
+  const latest = getLocalSaleSnapshot(candidate.complexId)?.latestSale;
+  const archived = getPublishedFactsRank(candidate.complexId);
+  return {...candidate, nationalRankNote: archived ? factsPublicationCoverage.snapshotDate+" 전국 "+archived.rank+"위" : factsPublicationCoverage.snapshotDate+" 전국 순위 미포함",
+    ...(latest ? {saleSummary:{date:latest.contractDate,low:latest.minPriceManwon,high:latest.maxPriceManwon}} : {})};
+}
+
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
 
-  const q = (searchParams.get("q") ?? "").trim();
+  const enteredQuery = (searchParams.get("q") ?? "").trim();
+  const mode = searchParams.get("mode");
+  const boardSearch = mode === "board" || mode === "board_facts";
+  const districtFilter = boardSearch ? (searchParams.get("district") ?? "").trim() : "";
+  const q = [districtFilter, enteredQuery].filter(Boolean).join(" ");
   const autocomplete = searchParams.get("mode") === "autocomplete";
   const rawUniverseCode =
     searchParams.get("universe_code") ?? searchParams.get("universe");
@@ -2460,7 +2478,7 @@ export async function GET(request: NextRequest) {
 
   const requestedUniverseCode = universeResolution.renderedUniverseCode;
 
-  if (normalizeSearchToken(q).length < 2) {
+  if (normalizeSearchToken(enteredQuery).length < 2) {
     return NextResponse.json(
       {
         ok: false,
@@ -2487,6 +2505,39 @@ export async function GET(request: NextRequest) {
     );
   }
 
+  // Keep the recovery response inside the user's selected geography.
+  const salesSearch = mode === "sales";
+  const scope = sggPrefixForDiscoveryUniverse(requestedUniverseCode);
+  const supportedScope = Boolean(scope) || requestedUniverseCode === DEFAULT_UNIVERSE_CODE;
+  const searchAddress = mode === "facts_only" || salesSearch || boardSearch || (autocomplete && /\s/.test(enteredQuery));
+  const directory = searchAddress && supportedScope ? searchVerifiedDirectory(enteredQuery, scope, districtFilter, mode !== "board") : null;
+  const directoryFields = boardSearch && directory ? {
+    directoryCandidates: directory.hits.slice(0, limit).map(directoryCard),
+    directoryHasMore: directory.hits.length > limit,
+    directoryChoices: directory.choices,
+  } : {};
+  // With a verified neighbourhood + name, the full ranking board can resolve
+  // these IDs against its current publication without a second search.
+  const resolvedOnBoard = boardSearch && directory?.localityMatch && directory.hits.length <= limit;
+  if (salesSearch || resolvedOnBoard || mode === "board_facts" || mode === "facts_only") {
+    const chooseArea = salesSearch && directory?.ambiguousAddress && directory.choices.length > 0;
+    const hits = chooseArea ? [] : directory?.hits ?? (supportedScope ? searchFactsByLiteralAddress(q, scope, limit) : []);
+    const hasMore = hits.length > limit;
+    const candidates = hits.slice(0, limit).map(directoryCard);
+    const message = salesSearch
+      ? (chooseArea ? "같은 지명이 여러 지역에 있어요. 단지가 확인된 동네를 선택하세요." :
+        hasMore ? `일치하는 단지가 더 있어요. 최대 ${candidates.length}곳을 보여드려요. 지역을 선택하거나 동 이름을 함께 입력해 보세요.` : null)
+      : resolvedOnBoard ? null : "공개 순위 검색이 지연되어, 이름이 일치하고 실거래가 확인된 단지를 표시합니다.";
+    return NextResponse.json({
+      ok: true, partial: mode === "facts_only" || mode === "board_facts" || hasMore, source: "verified_facts_directory", universeCode: requestedUniverseCode,
+      requestedUniverseCode, renderedUniverseCode: requestedUniverseCode, requestedLimit: limit,
+      localItems: [], globalItems: [], discoveryCandidates: candidates.map(discoveryPrice), message,
+      ...(salesSearch ? { hasMore, directoryChoices: chooseArea ? directory.choices : [] } :
+        boardSearch ? { directoryHasMore: hasMore, directoryChoices: directory?.choices ?? [] } : {}),
+    }, {headers: {"Cache-Control": "no-store", ...getKoaptixDeploymentHeaders()}});
+  }
+
+  let locationOnly: DiscoveryCandidate[] = [];
   try {
     const regionAliasSource = await getRegionAliasV1Source();
     const regionResolution = regionAliasSource.index
@@ -2508,11 +2559,11 @@ export async function GET(request: NextRequest) {
       !regionResolution.discoverySearchAllowed
     ) {
       return NextResponse.json(
-        buildRegionAliasFailClosedPayload(
+        { ...buildRegionAliasFailClosedPayload(
           requestedUniverseCode,
           limit,
           regionAliasMetadata,
-        ),
+        ), ...directoryFields },
         {
           status: 409,
           headers: {
@@ -2531,7 +2582,31 @@ export async function GET(request: NextRequest) {
       regionResolution.effectiveRegionScope ? q.normalize("NFC") : effectiveQuery,
       requestedUniverseCode,
     );
+    const districtScope = regionResolution.effectiveRegionScope?.regionCode ?? sggPrefixForDiscoveryUniverse(requestedUniverseCode);
+    const plan = planDirectory(effectiveQuery, districtScope, q);
+    const directoryMatches = plan ? searchDirectory(plan, 48) : [];
+    let masterIncomplete = false;
+    const scopedMasters = plan && districtScope
+      ? await searchRegionalMaster(createDiscoverySupabase(), regionAliasSource.index, plan).catch(() => {
+          masterIncomplete = true;
+          return [];
+        })
+      : [];
+    const directoryById = new Map(scopedMasters.map(hit => [hit.id, hit]));
+    for (const hit of directoryMatches) directoryById.set(hit.id, hit);
+    if (autocomplete && directory?.localityMatch) {
+      for (const hit of directory.hits) {
+        if (!districtScope || (hit.districtCode && districtMatchesSearchScope(hit.districtCode, districtScope))) directoryById.set(hit.id, hit);
+      }
+    }
+    const scopedHits = plan ? sortHits([...directoryById.values()], plan.name).slice(0, 48) : [];
+    locationOnly = scopedHits.slice(0, limit).map(directoryCard);
+    const qualified = Boolean(plan?.qualifiers.length);
     const namedIntent = buildRegionalNameCompanionIntent(effectiveQuery);
+    const district = requestedUniverseCode !== DEFAULT_UNIVERSE_CODE &&
+      regionResolution.effectiveRegionScope?.regionLevel === "sigungu" && regionResolution.residualQuery
+      ? regionAliasSource.index?.canonicalByCode.get(regionResolution.effectiveRegionScope.regionCode) : null;
+    const regionalQuery = district ? regionalPublishedNameQuery(district, effectiveQuery) : null;
     const canShareRegionalNames = requestedUniverseCode === DEFAULT_UNIVERSE_CODE
       && !regionResolution.effectiveRegionScope && regionResolution.globalFallbackAllowed
       && namedIntent?.normalizedNameTerms[0] === normalizeSearchToken(effectiveQuery);
@@ -2543,16 +2618,33 @@ export async function GET(request: NextRequest) {
     const previewSource = autocomplete && !regionResolution.effectiveRegionScope &&
       !isStrictRegionIntentQuery(queryClassification.normalizedQuery)
       ? await loadSourceItems(requestedUniverseCode) : null;
-    const autocompletePreview = Boolean(previewSource && filterItemsByQuery(previewSource.items, effectiveQuery).length);
+    const autocompletePreview = Boolean(!districtScope && !qualified && !scopedHits.length && previewSource && filterItemsByQuery(previewSource.items, effectiveQuery).length);
+    let nameLookupFailed = false;
     const [localSource, namedMatches] = await Promise.all([
       previewSource ? Promise.resolve(previewSource) : loadSourceItems(requestedUniverseCode),
       autocompletePreview || isStrictRegionIntentQuery(queryClassification.normalizedQuery) ? Promise.resolve([]) :
-        loadPublishedNameMatches(createDiscoverySupabase(), effectiveQuery, namedCodes).catch(() => []),
+        loadPublishedNameMatches(createDiscoverySupabase(), regionalQuery?.name ?? plan?.name ?? effectiveQuery, namedCodes, regionalQuery ?? undefined,
+          scopedHits.map(hit => hit.id), plan?.qualifiers.find(word => /[읍면동리가]$/.test(word))).then(async rows => {
+          // A locality-shaped word can also be part of the registered apartment name.
+          if (!rows.length && regionalQuery?.locality) {
+            return loadPublishedNameMatches(createDiscoverySupabase(), effectiveQuery, namedCodes, { districts: regionalQuery.districts });
+          }
+          return rows;
+        }).catch(() => {
+          // Preserve independently verified public matches, but never present
+          // this failed expansion as evidence that an apartment is absent.
+          nameLookupFailed = true;
+          return [] as PublishedNameSearchRow[];
+        }),
     ]);
-    let matchedLocalItems = filterItemsByQuery(localSource.items, effectiveQuery);
+    const localPool = regionalQuery
+      ? localSource.items.filter(item => regionalQuery.districts.includes(item.sigunguName ?? "") &&
+        (!regionalQuery.locality || item.legalDongName === regionalQuery.locality || matchesComplexNameQuery(item.name, effectiveQuery)))
+      : localSource.items;
+    let matchedLocalItems = filterItemsByQuery(localPool, regionalQuery?.name ?? effectiveQuery);
     let rankVisibleFallbackItems: PublishedRankingItem[] = [];
 
-    if (matchedLocalItems.length === 0) {
+    if (!regionalQuery && matchedLocalItems.length === 0) {
       const localFallbackTerms = getRegionAuxiliaryFallbackSearchTerms(
         effectiveQuery,
         requestedUniverseCode,
@@ -2564,7 +2656,13 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    if (
+    if (regionalQuery) {
+      // Score the geographically constrained public rows before applying the display limit.
+      matchedLocalItems = filterItemsByQuery(mergeUniqueByComplexId([
+        ...selectMatchingPublicationItems(namedMatches.map(row => ({ ...toRankingItem(row, requestedUniverseCode), searchText: row.searchText })), localSource),
+        ...matchedLocalItems,
+      ]), regionalQuery.name);
+    } else if (
       !autocompletePreview && matchedLocalItems.length < limit &&
       !isStrictRegionIntentQuery(queryClassification.normalizedQuery)
     ) {
@@ -2584,10 +2682,20 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    const resolvedDistrict = regionResolution.effectiveRegionScope?.regionLevel === "sigungu"
+      ? regionAliasSource.index?.canonicalByCode.get(districtScope!)?.fullNameKo.split(/\s+/).at(-1) : null;
+    const insideLocality = (item: RankingItem) => {
+      const hit = directoryById.get(item.complexId);
+      const district = item.sigunguName || hit?.district || "";
+      const locality = item.legalDongName || hit?.locality || "";
+      if (resolvedDistrict && !district.split(/\s+/).includes(resolvedDistrict)) return false;
+      return !plan || !qualified || fitsLocation(plan, district, locality);
+    };
     let rankedCandidateItems = mergeUniqueByComplexId([
       ...matchedLocalItems,
       ...rankVisibleFallbackItems,
-    ]);
+      ...namedMatches.filter(row => row.universe_code === requestedUniverseCode).map(row => toRankingItem(row, requestedUniverseCode)),
+    ]).filter(insideLocality);
     rankedCandidateItems = selectMatchingPublicationItems(
       rankedCandidateItems,
       localSource,
@@ -2767,7 +2875,7 @@ export async function GET(request: NextRequest) {
       }
     }
     const globalItems =
-      autocompletePreview || regionResolution.effectiveRegionScope ||
+      nameLookupFailed || autocompletePreview || districtScope || qualified || regionResolution.effectiveRegionScope ||
       !regionResolution.globalFallbackAllowed
         ? []
         : selectMatchingPublicationItems(
@@ -2780,7 +2888,10 @@ export async function GET(request: NextRequest) {
             ),
             localSource,
           );
-    const discoveryCandidates = autocompletePreview ? [] : await loadDiscoveryCandidates(
+    const rankedIds = new Set([...localItems, ...globalItems, ...rankedCandidateItems].map(item => item.complexId));
+    const knownCandidates = scopedHits.filter(hit => !rankedIds.has(hit.id)).map(directoryCard);
+    const fastPreview = Boolean(previewSource && filterItemsByQuery(previewSource.items, effectiveQuery).length);
+    const previousCandidates = nameLookupFailed || fastPreview ? [] : await loadDiscoveryCandidates(
       effectiveQuery,
       requestedUniverseCode,
       new Set(
@@ -2790,7 +2901,19 @@ export async function GET(request: NextRequest) {
       ),
       queryClassification,
       regionResolution.effectiveRegionScope,
-    );
+      localSource,
+    ).catch(error => {
+      if (!knownCandidates.length) throw error;
+      masterIncomplete = true;
+      return [];
+    });
+    const discoveryCandidates = dedupeDiscoveryByComplexId([
+      ...knownCandidates,
+      ...previousCandidates.filter(candidate => !plan || fitsLocation(plan, candidate.sigunguName ?? "", candidate.umdName ?? "")),
+    ], rankedIds).slice(0, limit);
+    if (nameLookupFailed && localItems.length === 0 && discoveryCandidates.length === 0) {
+      throw new Error("SEARCH_NAME_LOOKUP_FAILED");
+    }
 
     return NextResponse.json(
       {
@@ -2812,8 +2935,14 @@ export async function GET(request: NextRequest) {
         autocompletePreview,
         localItems,
         globalItems,
-        discoveryCandidates,
+        discoveryCandidates: discoveryCandidates.map(discoveryPrice),
+        ...directoryFields,
         ...regionAliasMetadata,
+        ...(nameLookupFailed || masterIncomplete ? {
+          partial: true,
+          message: SEARCH_PARTIAL_RESULTS_MESSAGE,
+          warnings: [...(regionAliasMetadata.warnings ?? []), SEARCH_NAME_LOOKUP_INCOMPLETE],
+        } : {}),
       },
       {
         status: 200,
@@ -2831,6 +2960,14 @@ export async function GET(request: NextRequest) {
       q,
       message,
     });
+    if (locationOnly.length || directory?.hits.length) {
+      return NextResponse.json({
+        ok:true, partial:true, universeCode:requestedUniverseCode, requestedUniverseCode,
+        renderedUniverseCode:requestedUniverseCode, requestedLimit:limit, resultCount:0,
+        source:"verified_locations", localItems:[], globalItems:[], discoveryCandidates:locationOnly.map(discoveryPrice), ...directoryFields,
+        message:SEARCH_PARTIAL_RESULTS_MESSAGE, warnings:[SEARCH_NAME_LOOKUP_INCOMPLETE],
+      }, {headers:{"Cache-Control":"no-store", ...getKoaptixDeploymentHeaders()}});
+    }
 
     // Search keeps the requested universe identity and never revives global fallback.
     // On local source timeout/cold miss, degrade to an empty same-universe payload
@@ -2851,7 +2988,7 @@ export async function GET(request: NextRequest) {
         globalItems: [],
         discoveryCandidates: [],
         degraded: true,
-        message,
+        message: "검색을 불러오지 못했어요. 단지가 없다는 뜻은 아니에요. 잠시 후 다시 검색해 주세요.",
       },
       {
         headers: {

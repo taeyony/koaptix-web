@@ -42,6 +42,8 @@ export type DbLatestRankBoardRow =
   apt_name_ko: string | null;
   rank_all: number | null;
   market_cap_krw: number | string | null;
+  price_labels?: string[] | null;
+  valuation_source?: "OFFICIAL" | "LIMITED_H4" | null;
   market_cap_trillion_krw: number | string | null;
   sigungu_name: string | null;
   legal_dong_name: string | null;
@@ -72,6 +74,8 @@ export type DbComplexDetailSheetBaseRow = {
   apt_name_ko: string | null;
   rank_all: number | null;
   market_cap_krw: number | string | null;
+  price_labels?: string[] | null;
+  valuation_source?: "OFFICIAL" | "LIMITED_H4" | null;
   market_cap_trillion_krw: number | string | null;
   sigungu_name: string | null;
   legal_dong_name: string | null;
@@ -119,6 +123,8 @@ export type DiscoveryWarning =
   | "ELIGIBILITY_OR_RANK_GAP";
 
 export type DiscoveryCandidate = {
+  saleSummary?: {date:string; low:number; high:number};
+  nationalRankNote?: string;
   discoveryId: string;
   complexId: string;
   displayName: string;
@@ -193,7 +199,7 @@ export type WeeklyRankComparisonMetadata = {
   commonComplexCount: number | null;
 };
 
-export type RankingItem = {
+export type RankingItem = import("./priceProvenance").PriceProvenance & {
   complexId: string;
   name: string;
   apt_name_ko?: string;
@@ -257,7 +263,7 @@ export type RankingItem = {
 
 export type PublishedRankingItem = RankingItem &
   KoaptixUniverseServicePublicationIdentity;
-export type ComplexDetail = {
+export type ComplexDetail = import("./priceProvenance").PriceProvenance & {
   publication: ComplexDetailPublication;
   complexId: string;
   name: string;
@@ -320,7 +326,72 @@ export type HistoryChartPoint = ComplexChartContinuity & {
 export type ComplexChartPeriod = "weekly" | "monthly" | "yearly";
 export type ComplexChartMode = ComplexChartPeriod | "ma7";
 
+export type PublishedHistoryCalendar = {
+  start: string;
+  end: string;
+  timelyDays: number;
+  lateDates: string[];
+  missingDates: string[];
+};
+
+export type ComplexValuationScope = {
+  label: string;
+  households: number;
+  dates: string[];
+};
+
+export type HeldValuationDate = {
+  date: string;
+  status?: "held" | "conflict" | "unrecorded";
+  reviewedTradeInputs?: true;
+  previousEstimateKrw?: number;
+  partial?: boolean;
+  reason?: string;
+  sale?: { count: number; latestDate: string; latestCount: number; low: number; high: number; area?: string; floor?: number | null };
+};
+
+export type ComplexValuationGap = {
+  after: string | null; before: string | null; first: string; last: string;
+  previousValues?: { value: number; series: "published" | "reference" | "trades" | "update"; scope?: string }[];
+  dates?: HeldValuationDate[];
+  comparison?:
+    | { status: "comparable"; from: ValuationEndpoint; to: ValuationEndpoint; changeKrw: number }
+    | { status: "unverified"; from?: ValuationEndpoint; to?: ValuationEndpoint; reason: "missing-endpoint" | "scope-or-method" };
+};
+
+export type ValuationEndpoint = { date: string; value: number };
+/** Adjacent confirmed dates whose estimates cannot support a continuous line. */
+export type NonMissingValuationBreak = { fromDate: string; toDate: string; reason: "reconstruction" | "scope" | "source" };
+export type ValuationCalendarEntry =
+  | { date: string; status: "confirmed"; value: number;
+      reconstruction?: { pricedHouseholds: number; totalHouseholds: number };
+      correction?: { pricedHouseholds: number; totalHouseholds: number } }
+  | { date: string; status: "held" | "conflict" | "unrecorded"; value: null };
+
 export type ComplexChartRange = {
+  comparisonWindow?: import("./historyChartCalendar").HistoryChartWindow;
+  publishedArchiveAnchor?: { date: string; value: number; universe: string; event: string;
+    generation: string; version: number; publishedAt: string };
+  valuationHistory?: import("./unifiedValuationHistory").UnifiedValuationHistory;
+  reviewedNationalAnchor?: import("./complexHistoryReference").ComplexHistoryReferenceAnchor;
+  publishedAnchorScope?: ComplexValuationScope;
+  referenceUpdate?: {
+    calculationDate: string;
+    value: number;
+    partialDates: string[];
+    valuationScopes?: ComplexValuationScope[];
+    points: HistoryChartPoint[];
+  };
+  tradeHistory?: {
+    availableFrom: string;
+    verifiedOn: string;
+    households: number;
+    points: HistoryChartPoint[];
+    week?: { previousDate: string; previousValue: number; date: string; value: number };
+  };
+  recentObservations?: { snapshotDate: string; value: number }[];
+  continuousMonthEnds?: boolean;
+  missingMonthEnds?: ComplexValuationGap[];
   requestedStartDate: string;
   availableFrom: string | null;
   availableTo: string | null;
@@ -332,6 +403,8 @@ export type ComplexChartRange = {
   reviewBlockedReasons?: string[];
   localOnly?: boolean;
   referenceUnavailable?: boolean;
+  referenceHistoryMissing?: boolean;
+  publicationCalendar?: PublishedHistoryCalendar;
 };
 
 export type KpiItem = {

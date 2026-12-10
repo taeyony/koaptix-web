@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node src/lib/koaptix/build/build-frontend.cjs",
     "start": "next start",
     "smoke:delivery": "node scripts/smoke-koaptix-delivery.mjs",
     "smoke:regional": "node scripts/smoke-regional-identity.mjs",

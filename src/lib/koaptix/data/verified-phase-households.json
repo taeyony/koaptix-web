@@ -1,0 +1,74 @@
+{
+  "basis": {
+    "sourceDate": "2026-01-01",
+    "verifiedOn": "2026-11-22"
+  },
+  "complexes": {
+    "993": {
+      "name": "태영데시앙1",
+      "location": "서울특별시 중랑구 상봉동",
+      "combinedHouseholds": 582,
+      "households": 494
+    },
+    "2497": {
+      "name": "동일하이빌2단지",
+      "location": "서울특별시 양천구 신정동",
+      "combinedHouseholds": 770,
+      "households": 532
+    },
+    "3948": {
+      "name": "관악산휴먼시아2단지",
+      "location": "서울특별시 관악구 신림동",
+      "combinedHouseholds": 2810,
+      "households": 2265
+    },
+    "117638": {
+      "name": "대연롯데캐슬레전드1단지",
+      "location": "부산광역시 남구 대연동",
+      "combinedHouseholds": 3149,
+      "households": 2917
+    },
+    "132289": {
+      "name": "일광한신더휴센트럴포레1단지",
+      "location": "부산광역시 기장군 일광읍 삼성리",
+      "combinedHouseholds": 1298,
+      "households": 550
+    },
+    "167649": {
+      "name": "강화서희스타힐스1단지",
+      "location": "인천광역시 강화군 선원면 창리",
+      "combinedHouseholds": 1324,
+      "households": 1040
+    },
+    "170330": {
+      "name": "주공2",
+      "location": "대전광역시 동구 판암동",
+      "combinedHouseholds": 2146,
+      "households": 1130
+    },
+    "178991": {
+      "name": "달천아이파크2차(2단지)",
+      "location": "울산광역시 북구 달천동",
+      "combinedHouseholds": 938,
+      "households": 464
+    },
+    "209876": {
+      "name": "중앙하이츠1",
+      "location": "경기도 광명시 광명동",
+      "combinedHouseholds": 1191,
+      "households": 909
+    },
+    "210111": {
+      "name": "하안현대아파트",
+      "location": "경기도 광명시 하안동",
+      "combinedHouseholds": 593,
+      "households": 298
+    },
+    "275514": {
+      "name": "웅천더힐1단지",
+      "location": "전남광주통합특별시 여수시 웅천동",
+      "combinedHouseholds": 1054,
+      "households": 608
+    }
+  }
+}

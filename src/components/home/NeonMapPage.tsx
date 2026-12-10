@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { SPECIAL_CITY, REGION_DIRECTORY, isRegionalBoard } from "../../lib/koaptix/jeonnamGwangju";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { getMapUniverseRegistry, getUniverseLabel, resolveUniverseRequest } from "../../lib/koaptix/universes";
@@ -26,9 +27,10 @@ export function NeonMapPage() {
   const regionControl = <label className="flex min-w-0 items-center gap-2 text-sm font-semibold">
     <span className="sr-only">표시 지역</span>
     <select aria-label="표시 지역" className="ko-index-select min-h-11 w-full min-w-0 rounded-lg border border-[var(--ko-border)] px-3 py-2"
-      value={available ? code : ""} onChange={event => router.push("/map?" + new URLSearchParams({ universe: event.target.value }))}>
+      value={available ? code : ""} onChange={event => router.push(event.target.value === "12" ? REGION_DIRECTORY + "?view=map" : "/map?" + new URLSearchParams({ universe: event.target.value }))}>
       {!available ? <option value="">공개되지 않은 지역</option> : null}
-      {getMapUniverseRegistry().filter(region => region.scope !== "SIGUNGU" || region.code === code).map(region => <option key={region.code} value={region.code}>{getUniverseLabel(region.code)}</option>)}
+      <option value="12">{SPECIAL_CITY}</option>
+      {getMapUniverseRegistry().filter(region => region.code === code || (region.scope !== "SIGUNGU" && !isRegionalBoard(region.code))).map(region => <option key={region.code} value={region.code}>{getUniverseLabel(region.code)}</option>)}
     </select>
   </label>;
 
@@ -47,6 +49,7 @@ export function NeonMapPage() {
         : !configured ? <section className="rounded-xl border border-[var(--ko-border)] p-6" data-testid="neon-map-connection-unavailable">
           <h2 className="text-xl font-bold">현재 환경에서 카카오 지도 연결을 사용할 수 없어요.</h2>
           <p className="my-3 text-muted">단지 검색과 공개 랭킹은 계속 확인할 수 있어요.</p>
+          {regionControl}
           <HomeV2Search universeCode={code} />
         </section> : <ExistingNeonMap key={code} items={EMPTY_ITEMS} toolbar={<>{regionControl}<div className="ko-neon-theme"><ThemeToggle /></div></>} />}
     </div>

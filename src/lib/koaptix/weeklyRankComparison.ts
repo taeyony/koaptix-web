@@ -64,7 +64,8 @@ export function commonRankDelta(item: Pick<RankingItem, "snapshotDate" | "weekly
 export function commonRankTransition(item: Pick<RankingItem, "snapshotDate" | "weeklyRankComparison">): string | null {
   if (commonRankDelta(item) === null) return null;
   const value = item.weeklyRankComparison!;
-  return `공통 ${value.cohortSize.toLocaleString("ko-KR")}개 내 ${value.previousRank.toLocaleString("ko-KR")}위 → ${value.currentRank.toLocaleString("ko-KR")}위`;
+  return value.previousRank === value.currentRank ? `지난주와 같은 ${value.currentRank}위`
+    : `지난주 ${value.previousRank}위 → 이번 주 ${value.currentRank}위 (같은 단지끼리 비교)`;
 }
 
 export function commonRankMovement(item: Pick<RankingItem, "snapshotDate" | "weeklyRankComparison" | "rankMovement" | "rank_movement">): RankMovement | null {

@@ -1,11 +1,16 @@
 "use client";
+import { PriceOrigin } from "./PriceOrigin";
+import { useReleaseState } from "../../hooks/useReleaseState";
+import { formatMarketCapKrw } from "../../lib/formatters";
+import { ComplexFactsLink } from "./ComplexFactsLink";
+import { isRegionalQuery, regionDirectoryHref } from "../../lib/koaptix/jeonnamGwangju";
 import { SearchProgress } from "./SearchProgress";
+import { usePublicationRefreshKey } from "./PublicationAutoRefresh";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type {
   DiscoveryCandidate,
-  DiscoveryWarning,
   RankingItem,
 } from "../../lib/koaptix/types";
 import type {
@@ -14,7 +19,7 @@ import type {
   RegionResolutionResult,
 } from "../../lib/koaptix/regionAliasV1.types";
 import { BetaDisclosure } from "./BetaDisclosure";
-import { DISCOVERY_SEARCH_REQUEST_TIMEOUT_MS } from "../../lib/koaptix/discoverySearch";
+import { DISCOVERY_SEARCH_REQUEST_TIMEOUT_MS, SEARCH_NAME_LOOKUP_INCOMPLETE, SEARCH_PARTIAL_RESULTS_MESSAGE } from "../../lib/koaptix/discoverySearch";
 import {
   DEFAULT_UNIVERSE_CODE,
   getSearchUniverseRegistry,
@@ -29,6 +34,7 @@ interface CommandPaletteProps {
 
 type SearchApiResponse = RegionAliasApiMetadata & {
   ok?: boolean;
+  degraded?: boolean;
   universeCode?: string;
   localItems?: RankingItem[];
   globalItems?: RankingItem[];
@@ -335,9 +341,9 @@ async function readSearchResult(
 
   if (clarificationResult) return clarificationResult;
 
-  if (!response.ok || json.ok === false) {
+  if (!response.ok || json.ok !== true || json.degraded) {
     throw new Error(
-      json.message ?? `Request failed: ${response.status} ${input}`,
+      "검색을 불러오지 못했어요. 단지가 없다는 뜻은 아니에요. 잠시 후 다시 검색해 주세요.",
     );
   }
 
@@ -358,6 +364,7 @@ export function CommandPalette({
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const publicationKey = usePublicationRefreshKey();
 
   const rawUniverseCode = searchParams
     ? searchParams.get("universe")
@@ -377,15 +384,13 @@ export function CommandPalette({
         }`
     : null;
 
-  const [isOpen, setIsOpen] = useState(false);
-  const [query, setQuery] = useState("");
+  const [isOpen, setIsOpen] = useReleaseState("palette:open", false);
+  const [query, setQuery] = useReleaseState("palette:query", "");
   const [localItems, setLocalItems] = useState<RankingItem[]>([]);
   const [globalItems, setGlobalItems] = useState<RankingItem[]>([]);
   const [discoveryCandidates, setDiscoveryCandidates] = useState<
     DiscoveryCandidate[]
   >([]);
-  const [selectedDiscoveryCandidate, setSelectedDiscoveryCandidate] =
-    useState<DiscoveryCandidate | null>(null);
   const [regionResolution, setRegionResolution] =
     useState<RegionResolutionResult | null>(null);
   const [clarificationChoices, setClarificationChoices] = useState<
@@ -397,6 +402,9 @@ export function CommandPalette({
   const [searchResultUniverseCode, setSearchResultUniverseCode] = useState<
     string | null
   >(null);
+  const [searchResultKey, setSearchResultKey] = useState<string | null>(null);
+  const [searchRetry, setSearchRetry] = useState(0);
+  const searchKey = `${effectiveUniverseCode}::${query.trim().toLowerCase()}::${publicationKey}`;
   const [searchActivityUniverseCode, setSearchActivityUniverseCode] = useState<
     string | null
   >(null);
@@ -511,7 +519,11 @@ export function CommandPalette({
   }, [query, universeResolution.universeUnavailable]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      // Reopening also rechecks discovery inputs repaired before a new publication.
+      cacheRef.current = {};
+      return;
+    }
 
     const timer = window.setTimeout(() => {
       inputRef.current?.focus();
@@ -530,6 +542,7 @@ export function CommandPalette({
 
       if (isMetaK) {
         event.preventDefault();
+        setSearchResultKey(null);
         setIsOpen((prev) => !prev);
       }
 
@@ -550,7 +563,6 @@ export function CommandPalette({
         setLocalItems([]);
         setGlobalItems([]);
         setDiscoveryCandidates([]);
-        setSelectedDiscoveryCandidate(null);
         setRegionResolution(null);
         setClarificationChoices([]);
         setRegionWarnings([]);
@@ -572,7 +584,6 @@ export function CommandPalette({
       setLocalItems([]);
       setGlobalItems([]);
       setDiscoveryCandidates([]);
-      setSelectedDiscoveryCandidate(null);
       setRegionResolution(null);
       setClarificationChoices([]);
       setRegionWarnings([]);
@@ -583,7 +594,7 @@ export function CommandPalette({
       return;
     }
 
-    const cacheKey = `${effectiveUniverseCode}::${q.toLowerCase()}`;
+    const cacheKey = searchKey;
     const cached = cacheRef.current[cacheKey];
     if (cached) {
       setLocalItems(cached.localItems);
@@ -592,9 +603,9 @@ export function CommandPalette({
       setRegionResolution(cached.regionResolution);
       setClarificationChoices(cached.clarificationChoices);
       setRegionWarnings(cached.warnings);
-      setSelectedDiscoveryCandidate(null);
       setSearchError(null);
       setSearchResultUniverseCode(effectiveUniverseCode);
+      setSearchResultKey(cacheKey);
       setSearchActivityUniverseCode(null);
       setIsSearching(false);
       return;
@@ -628,15 +639,15 @@ export function CommandPalette({
 
         if (cancelled) return;
 
-        cacheRef.current[cacheKey] = next;
+        if (!next.warnings.includes(SEARCH_NAME_LOOKUP_INCOMPLETE)) cacheRef.current[cacheKey] = next;
         setLocalItems(next.localItems);
         setGlobalItems(next.globalItems);
         setDiscoveryCandidates(next.discoveryCandidates);
         setRegionResolution(next.regionResolution);
         setClarificationChoices(next.clarificationChoices);
         setRegionWarnings(next.warnings);
-        setSelectedDiscoveryCandidate(null);
         setSearchResultUniverseCode(effectiveUniverseCode);
+        setSearchResultKey(cacheKey);
       } catch (error) {
         if (cancelled || (!timedOut && controller.signal.aborted)) return;
 
@@ -663,11 +674,11 @@ export function CommandPalette({
         setLocalItems([]);
         setGlobalItems([]);
         setDiscoveryCandidates([]);
-        setSelectedDiscoveryCandidate(null);
         setRegionResolution(null);
         setClarificationChoices([]);
         setRegionWarnings([]);
         setSearchResultUniverseCode(effectiveUniverseCode);
+        setSearchResultKey(cacheKey);
       } finally {
         if (fetchTimeoutId !== undefined) window.clearTimeout(fetchTimeoutId);
         if (!cancelled) {
@@ -687,14 +698,19 @@ export function CommandPalette({
     effectiveUniverseCode,
     isOpen,
     query,
+    searchKey,
+    searchRetry,
     universeResolution.universeUnavailable,
   ]);
 
   const hasCurrentSearchResultScope =
     effectiveUniverseCode !== null &&
+    searchResultKey === searchKey &&
     searchResultUniverseCode === effectiveUniverseCode;
   const currentIsSearching =
-    isSearching && searchActivityUniverseCode === effectiveUniverseCode;
+    isOpen && effectiveUniverseCode !== null && query.trim().length >= 2 &&
+    (!hasCurrentSearchResultScope ||
+      (isSearching && searchActivityUniverseCode === effectiveUniverseCode));
   const currentSearchError = hasCurrentSearchResultScope ? searchError : null;
   const currentRegionResolution = hasCurrentSearchResultScope
     ? regionResolution
@@ -747,6 +763,7 @@ export function CommandPalette({
   const hasDiscoveryCandidates = visibleDiscoveryCandidates.length > 0;
 
   const rankingSearchHref = useMemo(() => {
+    if (isRegionalQuery(query)) return regionDirectoryHref(query);
     if (!effectiveUniverseCode) return null;
 
     const params = new URLSearchParams();
@@ -798,13 +815,6 @@ export function CommandPalette({
     [router],
   );
 
-  const handleSelectDiscoveryCandidate = useCallback(
-    (candidate: DiscoveryCandidate) => {
-      setSelectedDiscoveryCandidate(candidate);
-    },
-    [],
-  );
-
   const handleSelectClarification = useCallback(
     (choice: RegionClarificationChoice) => {
       if (choice.compatibility === "INCOMPATIBLE") return;
@@ -819,92 +829,9 @@ export function CommandPalette({
     (currentRegionResolution?.state === "AMBIGUOUS" ||
       currentRegionResolution?.state === "UNIVERSE_CONFLICT");
 
-  const getDiscoveryWarningLabel = (warning: DiscoveryWarning) => {
-    if (warning === "SOURCE_IDENTITY_AMBIGUOUS") return "자료 출처 확인 중";
-    if (warning === "AREA_HOUSEHOLD_GAP") return "세대수 확인 중";
-    if (warning === "TRADE_CLEAN_GAP") return "거래 자료 확인 중";
-    if (warning === "MARKET_CAP_SOURCE_GAP") return "시가총액 계산 전";
-    if (warning === "ELIGIBILITY_OR_RANK_GAP") return "순위 확인 중";
-    return warning;
-  };
-
-  const renderDiscoveryCandidateCard = (candidate: DiscoveryCandidate) => {
-    const isSelected =
-      selectedDiscoveryCandidate?.discoveryId === candidate.discoveryId;
-    const evidenceLabels = [
-      candidate.evidenceFlags.hasComplex ? "단지명 확인" : null,
-      candidate.regionEvidence === "APT_COMPLEX_REGION_FALLBACK"
-        ? "기본 지역 확인"
-        : candidate.evidenceFlags.hasRegionMap
-          ? "지역 확인"
-          : null,
-      candidate.evidenceFlags.hasAlias ? "별칭 확인" : null,
-      candidate.evidenceFlags.hasExternalId ? "연결된 단지번호 확인" : null,
-    ].filter((label): label is string => Boolean(label));
-
-    return (
-      <button
-        key={candidate.discoveryId}
-        type="button"
-        onClick={() => handleSelectDiscoveryCandidate(candidate)}
-        data-testid="command-discovery-candidate-card"
-        data-complex-id={candidate.complexId}
-        className={`group w-full rounded-2xl border px-4 py-4 text-left transition ${
-          isSelected
-            ? "border-amber-300/60 bg-amber-500/15"
-            : "border-amber-400/25 bg-amber-500/10 hover:border-amber-300/50 hover:bg-amber-500/15"
-        }`}
-      >
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full border border-amber-300/40 px-2 py-0.5 text-caption font-semibold text-amber-200">
-                {candidate.copy.badge}
-              </span>
-              <span className="truncate text-section font-semibold leading-none text-white">
-                {candidate.displayName}
-              </span>
-            </div>
-            <p className="mt-2 text-sm text-amber-100/80">
-              {candidate.regionLabel}
-            </p>
-            <p className="mt-3 text-sm leading-copy text-slate-300">
-              {candidate.copy.message}
-            </p>
-          </div>
-          <div className="shrink-0 text-right text-caption font-semibold uppercase tracking-label text-amber-200/80">
-            확인 중
-          </div>
-        </div>
-
-        {evidenceLabels.length > 0 && (
-          <div className="mt-3 flex flex-wrap gap-2">
-            {evidenceLabels.map((label) => (
-              <span
-                key={label}
-                className="rounded-full border border-amber-300/20 bg-black/20 px-2 py-1 text-caption text-amber-100/75"
-              >
-                {label}
-              </span>
-            ))}
-          </div>
-        )}
-
-        {candidate.warnings.length > 0 && (
-          <div className="mt-2 flex flex-wrap gap-2">
-            {candidate.warnings.map((warning) => (
-              <span
-                key={warning}
-                className="rounded-full border border-slate-600 bg-slate-950/50 px-2 py-1 text-caption text-slate-300"
-              >
-                {getDiscoveryWarningLabel(warning)}
-              </span>
-            ))}
-          </div>
-        )}
-      </button>
-    );
-  };
+  const renderDiscoveryCandidateCard = (candidate: DiscoveryCandidate) => (
+    <ComplexFactsLink key={candidate.discoveryId} id={candidate.complexId} name={candidate.displayName} location={candidate.regionLabel} summary={candidate} testId="command-discovery-candidate-card" />
+  );
 
   const renderResultCard = (item: RankingItem) => (
     <button
@@ -939,10 +866,9 @@ export function CommandPalette({
           추정 시가총액
         </p>
         <p className="mt-1 text-3xl font-semibold text-slate-100">
-          {typeof item.marketCapTrillionKrw === "number" && item.marketCapTrillionKrw > 0
-            ? `${item.marketCapTrillionKrw.toFixed(2)}조원`
-            : `${Math.round((item.marketCapKrw ?? 0) / 100000000).toLocaleString()}억원`}
+          {formatMarketCapKrw(item.marketCapKrw || (item.marketCapTrillionKrw ?? 0) * 1_000_000_000_000)}
         </p>
+              {item.marketCapKrw > 0 && <PriceOrigin row={item} />}
       </div>
     </button>
   );
@@ -983,7 +909,7 @@ export function CommandPalette({
     <>
       <button
         type="button"
-        onClick={() => setIsOpen(true)}
+        onClick={() => { setSearchResultKey(null); setIsOpen(true); }}
         data-testid="command-palette-open"
         className="relative z-[980] ml-auto mr-2 mt-1 flex min-h-11 w-fit items-center rounded-full border border-slate-700 bg-slate-950/95 px-4 py-2 text-xs font-medium text-slate-200 shadow-2xl backdrop-blur transition hover:border-cyan-400/30 hover:text-cyan-300"
       >
@@ -1042,6 +968,7 @@ export function CommandPalette({
             </div>
 
             <div className="px-6 py-4">
+              {isRegionalQuery(query) && <a className="ko-text-link mb-4 inline-block" href={regionDirectoryHref(query)}>전남광주통합특별시 공개 단지에서 찾기</a>}
               {(query.trim().length < 2) && (
                 <div className="mb-4 rounded-2xl border border-slate-800 bg-black/20 px-4 py-3 text-sm text-slate-400">
                   두 글자 이상 입력하면 선택한 지역에서 먼저 찾고, 다른 지역의 공개 결과도 함께 찾아드려요.
@@ -1075,7 +1002,9 @@ export function CommandPalette({
                         ? "입력한 지역이 현재 선택한 검색 범위와 다릅니다."
                         : currentRegionResolution?.state === "AMBIGUOUS"
                           ? "어느 지역인지 한 번 더 선택해 주세요."
-                          : "지역 해석 없이 기존 검색 결과를 표시합니다."}
+                          : currentRegionWarnings.includes(SEARCH_NAME_LOOKUP_INCOMPLETE)
+                            ? SEARCH_PARTIAL_RESULTS_MESSAGE
+                            : "지역 해석 없이 기존 검색 결과를 표시합니다."}
                     </p>
                     {currentClarificationChoices.length > 0 && (
                       <div className="mt-3 flex flex-wrap gap-2">
@@ -1107,7 +1036,11 @@ export function CommandPalette({
                 <div aria-busy="true" className="rounded-2xl border border-[var(--ko-border)] bg-surface py-3"><SearchProgress /></div>
               ) : currentSearchError ? (
                 <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 px-5 py-8 text-center text-rose-300">
-                  {currentSearchError}
+                  <p role="status">{currentSearchError}</p>
+                  <button type="button" className="ko-text-link mt-3 min-h-11" onClick={() => {
+                    setSearchResultKey(null);
+                    setSearchRetry((value) => value + 1);
+                  }}>검색 다시 시도</button>
                 </div>
               ) : query.trim().length < 2 ? (
                 <div className="space-y-3">
@@ -1169,22 +1102,6 @@ export function CommandPalette({
                         {visibleDiscoveryCandidates.map(renderDiscoveryCandidateCard)}
                       </div>
 
-                      {selectedDiscoveryCandidate && (
-                        <div className="mt-3 rounded-2xl border border-amber-300/25 bg-black/30 px-4 py-4 text-sm leading-copy text-slate-300">
-                          <p className="font-semibold text-amber-100">
-                            {selectedDiscoveryCandidate.displayName}
-                          </p>
-                          <p className="mt-1 text-slate-400">
-                            {selectedDiscoveryCandidate.regionLabel}
-                          </p>
-                          <p className="mt-3">
-                            {selectedDiscoveryCandidate.copy.helperText}
-                          </p>
-                          <p className="mt-3 text-caption text-slate-500">
-                            아직 상세 정보는 제공하지 않아요.
-                          </p>
-                        </div>
-                      )}
                     </div>
                   )}
                 </div>
@@ -1192,12 +1109,12 @@ export function CommandPalette({
                 null
               ) : (
                 <div className="space-y-2 rounded-2xl border border-slate-800 bg-black/20 px-5 py-8 text-center text-slate-400">
-                  <p>현재 공개된 랭킹에서는 단지를 찾지 못했어요.</p>
+                  <p>현재 검색 범위에서 단지를 찾지 못했어요.</p>
                   <p>
-                    실제 있는 단지라도 계산에 필요한 자료가 부족하거나 확인 중이라면
-                    아직 표시되지 않을 수 있어요.
+                    공개 순위가 없는 단지도 지역을 먼저 선택하거나
+                    지역명과 단지명을 함께 입력해 찾아보세요.
                   </p>
-                  <p>단지명, 구, 동 이름을 바꿔 다시 검색해보세요.</p>
+                  <p>결과가 없다고 실제 단지가 없다는 뜻은 아니에요.</p>
                 </div>
               )}
             </div>

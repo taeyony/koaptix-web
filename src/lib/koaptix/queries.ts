@@ -1,3 +1,4 @@
+import { verifiedPropertyProfile, withVerifiedPropertyProfile } from "./verifiedPropertyProfile";
 /**
  * Query layer for KOAPTIX home/ranking/detail.
  * KOREA_ALL cold-path는 민감할 수 있으므로 source rollback 없이 fallback / delivery 최적화로 다룬다.
@@ -19,7 +20,7 @@ import type {
   DbLatestRankBoardWeeklyRow,
   DbRankHistoryRow,
 } from "./types";
-import { requireUniformUniverseServicePublication } from "./currentness";
+import { requireCompletePublishedRankWindow, requireUniformUniverseServicePublication } from "./currentness";
 import { buildCommonRankComparisons, previousWeekDate, type CommonRankSourceRow } from "./weeklyRankComparison";
 import { hasComparableCapEvidence, type CapSnapshotEvidence, type CapComponentEvidence } from "./weeklyCapComparison";
 import { parsePublicAddress, isLegalDongName } from "./districtIdentity";
@@ -567,7 +568,7 @@ export async function getLatestRankBoard(
   universeCode: KnownUniverseCode | string = DEFAULT_UNIVERSE_CODE,
   limit: number = HOME_TACTICAL_RANK_BOARD_LIMIT,
   selection?: { complexId: string },
-  options?: { timeoutMs?: number },
+  options?: { timeoutMs?: number; allowReducedLimitFallback?: boolean },
 ): Promise<DbLatestRankBoardWeeklyRow[]> {
   if (selection && !/^[1-9]\d*$/.test(selection.complexId)) throw new Error("Invalid public complex ID");
   const supabase = createServerSupabase();
@@ -581,10 +582,10 @@ export async function getLatestRankBoard(
     Math.min(limit, MAX_LATEST_RANK_BOARD_LIMIT),
   );
 
-  const retryLimits = buildRankBoardRetryLimits(
-    requestedLimit,
-    safeUniverseCode,
-  );
+  const retryLimits = options?.allowReducedLimitFallback === false
+    ? [requestedLimit]
+    : buildRankBoardRetryLimits(requestedLimit, safeUniverseCode);
+  const completeWindow = !selection && options?.allowReducedLimitFallback === false;
 
   const defaultAttemptTimeoutMs =
     safeUniverseCode === DEFAULT_UNIVERSE_CODE
@@ -601,37 +602,7 @@ export async function getLatestRankBoard(
       const query = supabase
           .from(PUBLISHED_UNIVERSE_SERVICE_VIEW)
           .select(
-            `
-              generation_id,
-              publication_version,
-              publication_event_id,
-              published_at,
-              surface_code,
-              snapshot_date,
-              universe_code,
-              universe_name,
-              universe_scope,
-              complex_id,
-              apt_name_ko,
-              sigungu_name,
-              legal_dong_name,
-              build_year,
-              household_count,
-              total_household_count,
-              recovery_52w,
-              rank_all,
-              previous_rank_all,
-              rank_delta_w,
-              rank_movement,
-              market_cap_krw,
-              market_cap_trillion_krw,
-              market_cap_share,
-              market_cap_share_pct,
-              tier_code,
-              tier_label,
-              tier_sort,
-              is_top1000
-            `,
+            "*", completeWindow ? { count: "exact" } : undefined,
           )
           .eq("surface_code", "UNIVERSE_SERVICE")
           .eq("universe_code", safeUniverseCode)
@@ -639,8 +610,11 @@ export async function getLatestRankBoard(
           .limit(attemptLimit);
       if (selection) {
         query.eq("complex_id", normalizeComplexId(selection.complexId)).gte("rank_all", 1).lte("rank_all", 1000);
+      } else if (completeWindow) {
+        query.gte("rank_all", 1).lte("rank_all", requestedLimit);
       }
       const result = await withLocalQueryTimeout<{
+        count?: number | null;
         data: any[] | null;
         error: { code?: string | null; message?: string | null } | null;
       }>(
@@ -655,6 +629,7 @@ export async function getLatestRankBoard(
       }
 
       const liveRows = result.data ?? [];
+      if (completeWindow) requireCompletePublishedRankWindow(liveRows, result.count, requestedLimit);
       if (selection && liveRows.length === 0) return [];
       const identity = requireUniformUniverseServicePublication(
         liveRows,
@@ -666,7 +641,7 @@ export async function getLatestRankBoard(
         !Number.isSafeInteger(Number(row.market_cap_krw)) || Number(row.market_cap_krw) <= 0
       )) throw new Error("Invalid published share row");
 
-      return liveRows.map((row: any) => ({
+      return liveRows.map((row: any) => withVerifiedPropertyProfile(row)).map((row) => ({
         ...row,
         ...identity,
         history_snapshot_date: row.history_snapshot_date ?? null,
@@ -738,7 +713,7 @@ export async function getComplexDetailById(
       resolvedSigunguFull,
       resolvedSigungu,
       resolvedDong,
-      regionFallback?.address_jibun ?? null,
+      verifiedPropertyProfile(published.complex_id, published.apt_name_ko)?.lot ?? regionFallback?.address_jibun ?? null,
     ]
       .filter(Boolean)
       .join(" "),
@@ -1124,13 +1099,13 @@ export async function getComplexHistoryPublicAnchors(complexIds: string[]) {
   }
   const { data, error } = await supabase
     .from(PUBLISHED_UNIVERSE_SERVICE_VIEW)
-    .select("complex_id, snapshot_date, market_cap_krw, generation_id, publication_version")
+    .select("complex_id, snapshot_date, market_cap_krw, generation_id, publication_version, publication_event_id, published_at, surface_code, universe_code")
     .eq("surface_code", "UNIVERSE_SERVICE")
     .eq("universe_code", "KOREA_ALL")
     .in("complex_id", ids)
     .limit(11);
   if (error) throw new Error("Could not verify the current public chart reference");
-  const anchors: Record<string, { snapshotDate: string; marketCapKrw: number | null; generationId: string; publicationVersion: number }> = {};
+  const anchors: Record<string, import("./retainedChartPublication.server").PublicChartAnchor> = {};
   for (const row of data ?? []) {
     const id = String(row.complex_id);
     if (!ids.includes(id) || anchors[id]) throw new Error("Ambiguous public chart reference");
@@ -1139,8 +1114,11 @@ export async function getComplexHistoryPublicAnchors(complexIds: string[]) {
       marketCapKrw: row.market_cap_krw == null ? null : Number(row.market_cap_krw),
       generationId: row.generation_id,
       publicationVersion: Number(row.publication_version),
+      publicationEventId: row.publication_event_id,
+      publishedAt: row.published_at,
     };
   }
+  if (data?.length) requireUniformUniverseServicePublication(data, "KOREA_ALL");
   return anchors;
 }
 
@@ -1180,19 +1158,25 @@ export async function getComplexChartHistories(
     // Bounded pages and an exact count prevent a REST row cap from silently
     // dropping newer history. Partial results are never returned as complete.
     const pageSize = 500;
+    let expectedCount: number | null = null;
     for (let offset = 0; offset < COMPLEX_CHART_HISTORY_ROW_LIMIT;) {
       const end = Math.min(offset + pageSize - 1, COMPLEX_CHART_HISTORY_ROW_LIMIT - 1);
       const { data, error, count } = await historyQuery().range(offset, end);
       if (error) throw new Error(`Failed to fetch complex chart histories: ${error.message}`);
-      if (count == null || count > COMPLEX_CHART_HISTORY_ROW_LIMIT) {
+      if (count == null || !Number.isSafeInteger(count) || count < 0 || count > COMPLEX_CHART_HISTORY_ROW_LIMIT) {
         throw new Error("Cannot return complete complex history within the row budget; request fewer complexes");
       }
+      if (expectedCount !== null && count !== expectedCount) {
+        throw new Error("Complex history total changed while reading pages");
+      }
+      expectedCount = count;
       const page = (data ?? []) as DbComplexChartHistoryRow[];
       historyRows.push(...page);
       if (historyRows.length === count) break;
       if (page.length === 0 || historyRows.length > count) throw new Error("Incomplete complex history page");
       offset += page.length;
     }
+    if (historyRows.length !== expectedCount) throw new Error("Incomplete complex history result");
   } else {
     const { data, error } = await historyQuery()
       .limit(Math.min(normalizedIds.length * (safeDays + 14), COMPLEX_CHART_HISTORY_ROW_LIMIT));

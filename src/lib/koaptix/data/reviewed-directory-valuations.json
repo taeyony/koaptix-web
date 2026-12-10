@@ -1,0 +1,70 @@
+{
+  "verifiedAsOf": "2026-11-14",
+  "windowStartExclusive": "2025-11-14",
+  "rows": {
+    "168701": {
+      "name": "한양",
+      "location": "전남광주통합특별시 남구 주월동",
+      "households": 172,
+      "publicSalesSha256": "3de632ad367f21e228cdf36c3aec89cdf76c9511ac2384cbe8cc82fe37e4f464",
+      "referenceCapKrw": 18321333276,
+      "pricedSubtotalKrw": 18321333276,
+      "groups": [
+        {
+          "area": "70~74㎡",
+          "homes": 82,
+          "sales": 3,
+          "unitKrw": 102333333
+        },
+        {
+          "area": "83~84㎡",
+          "homes": 90,
+          "sales": 3,
+          "unitKrw": 110333333
+        }
+      ]
+    },
+    "168776": {
+      "name": "새한",
+      "location": "전남광주통합특별시 남구 진월동",
+      "households": 318,
+      "publicSalesSha256": "e6a51ef156cd71ad015b6a5ab2818fb24ce071021c02d008a073bd44e5ac87a4",
+      "referenceCapKrw": null,
+      "pricedSubtotalKrw": 52266666720,
+      "modeledArea": {
+        "asOf": "2026-11-14",
+        "area": "125~134㎡",
+        "anchor": "83~84㎡",
+        "households": 94,
+        "unitKrw": 446701455,
+        "combinedSubtotalKrw": 94256603490
+      },
+      "groups": [
+        {
+          "area": "50~54㎡",
+          "homes": 16,
+          "sales": 1,
+          "unitKrw": null
+        },
+        {
+          "area": "58~59㎡",
+          "homes": 48,
+          "sales": 0,
+          "unitKrw": null
+        },
+        {
+          "area": "83~84㎡",
+          "homes": 160,
+          "sales": 5,
+          "unitKrw": 326666667
+        },
+        {
+          "area": "125~134㎡",
+          "homes": 94,
+          "sales": 1,
+          "unitKrw": null
+        }
+      ]
+    }
+  }
+}

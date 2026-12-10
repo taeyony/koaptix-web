@@ -1,4 +1,9 @@
-// Keep the agreed preview address on the same implementation as the home page.
-export { default } from "../page";
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
+import { permanentRedirect } from "next/navigation";
+
+export default async function LegacyHome({searchParams}: {searchParams: Promise<Record<string,string|string[]|undefined>>}) {
+  const query = new URLSearchParams();
+  for (const [key,value] of Object.entries(await searchParams)) {
+    for (const entry of Array.isArray(value) ? value : value === undefined ? [] : [value]) query.append(key,entry);
+  }
+  permanentRedirect(query.size ? "/?" + query : "/");
+}

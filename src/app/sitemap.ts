@@ -2,11 +2,14 @@ import type { MetadataRoute } from "next";
 import { getRankingUniverseRegistry } from "../lib/koaptix/universes";
 import { getPublicPageBoard, PUBLIC_SITE_ORIGIN } from "../lib/koaptix/publicPageData";
 
+import { getInsights, insightPath } from "../lib/koaptix/insights";
+
 export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const regions = getRankingUniverseRegistry().filter(item => item.scope === "MACRO");
   const entries: MetadataRoute.Sitemap = [{ url: PUBLIC_SITE_ORIGIN }, { url: `${PUBLIC_SITE_ORIGIN}/play` }];
+  entries.push({url: PUBLIC_SITE_ORIGIN + "/insights"}, ...getInsights().map(a => ({url: PUBLIC_SITE_ORIGIN + insightPath(a), lastModified:a.modifiedAt})));
   // Bound concurrent reads during cold builds; never list an unverified region.
   for (let offset = 0; offset < regions.length; offset += 3) {
     const results = await Promise.allSettled(regions.slice(offset, offset + 3).map(async region => ({

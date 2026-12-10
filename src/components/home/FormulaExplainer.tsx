@@ -2,15 +2,16 @@
 
 import { createPortal } from "react-dom";
 import { useEffect, useId, useRef, useState } from "react";
+import { weeklyMarketCapMethod as method } from "../../lib/koaptix/marketCapMethodology";
 
 const formulaTitle = "시가총액과 지수, 어떻게 계산하나요?";
 const formulaLead =
   "시가총액은 단지 전체의 추정 가치예요. 지수는 계산 대상 단지들의 가치를 합쳐, 기준일을 1,000으로 놓고 얼마나 달라졌는지 보여줍니다.";
 const formulaBullets = [
   "단지 추정 시가총액 = 면적별 대표가격 × 해당 면적의 세대수를 모두 더한 값",
-  "대표가격은 같은 단지·비슷한 전용면적의 최근 12개월 유효 거래 중 마지막 3건의 평균이에요.",
+  method.pricing,
+  method.tieDay,
   "KOAPTIX 지수 = 1,000 × 현재 추정 시가총액 합계 ÷ 기준일 추정 시가총액 합계",
-  "거래 한 건이나 집 한 채의 가격만으로 계산하지 않아요.",
 ];
 const formulaFootnote =
   "랭킹은 단지별 순위, 지수는 계산 대상 전체의 변화를 보여줘요.";
@@ -41,7 +42,13 @@ export default function FormulaExplainer({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const closeRef = useRef<HTMLButtonElement | null>(null);
   const panelId = `formula-explainer-${useId()}`;
+
+  function closeAndRefocus() {
+    setIsOpen(false);
+    triggerRef.current?.focus({ preventScroll: true });
+  }
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -59,6 +66,29 @@ export default function FormulaExplainer({
       window.removeEventListener("resize", onResize);
     };
   }, []);
+
+  useEffect(() => {
+    if (!isOpen || !portalHost) return;
+    closeRef.current?.focus({ preventScroll: true });
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeAndRefocus();
+      } else if (isMobile && event.key === "Tab") {
+        const first = closeRef.current;
+        const last = panelRef.current?.querySelector<HTMLAnchorElement>("a[href]");
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last?.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first?.focus();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, isMobile, portalHost]);
 
   useEffect(() => {
     if (!isOpen || !portalHost || isMobile) return;
@@ -108,20 +138,12 @@ export default function FormulaExplainer({
       }
     };
 
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setIsOpen(false);
-      }
-    };
-
     window.addEventListener("pointerdown", onPointerDown);
-    window.addEventListener("keydown", onKeyDown);
     window.addEventListener("scroll", updatePanelPosition, true);
     window.addEventListener("resize", updatePanelPosition);
 
     return () => {
       window.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("scroll", updatePanelPosition, true);
       window.removeEventListener("resize", updatePanelPosition);
     };
@@ -147,7 +169,7 @@ export default function FormulaExplainer({
               {isMobile ? (
                 <div
                   className="fixed inset-0 z-30 bg-black/35 md:hidden"
-                  onClick={() => setIsOpen(false)}
+                  onClick={closeAndRefocus}
                   aria-hidden="true"
                 />
               ) : null}
@@ -156,6 +178,7 @@ export default function FormulaExplainer({
                 ref={panelRef}
                 id={panelId}
                 role="dialog"
+                aria-modal={isMobile || undefined}
                 aria-label={title}
                 className={
                   isMobile
@@ -182,8 +205,9 @@ export default function FormulaExplainer({
                     {title}
                   </p>
                   <button
+                    ref={closeRef}
                     type="button"
-                    onClick={() => setIsOpen(false)}
+                    onClick={closeAndRefocus}
                     className="rounded-full border border-slate-700 bg-slate-900/80 px-2 py-1 text-xs text-slate-400 transition hover:border-slate-500 hover:text-slate-200"
                     aria-label="닫기"
                   >
@@ -203,6 +227,10 @@ export default function FormulaExplainer({
                     </li>
                   ))}
                 </ul>
+                <p className="ko-copy mt-3 text-sm leading-copy text-slate-300">{method.history}</p>
+                <a href="/methodology" className="ko-text-link mt-3 inline-block text-sm">
+                  세대수·해제 거래 기준까지 보기
+                </a>
                 <p className="mt-3 text-caption leading-copy text-slate-500">
                   {formulaFootnote}
                 </p>

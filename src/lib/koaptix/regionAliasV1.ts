@@ -15,7 +15,12 @@ import {
   type UniverseCompatibilityInput,
   type UniverseCompatibilityState,
 } from "./regionAliasV1.types";
-import { LEGACY_DISCOVERY_REGION_CONTEXT_TERMS } from "./regionAliasLegacyCompatibility";
+import {
+  LEGACY_DISCOVERY_REGION_CONTEXT_TERMS,
+  districtMatchesSearchScope,
+  isMergedSearchDistrict,
+  searchDistrictKey,
+} from "./regionAliasLegacyCompatibility";
 
 const ALIAS_PRIORITY: Record<RegionAliasClass, number> = {
   CURRENT_CANONICAL_FULL: 1,
@@ -413,6 +418,8 @@ function isAncestorCode(
   ancestorCode: string,
   descendantCode: string,
 ) {
+  if (isMergedSearchDistrict(descendantCode) && /^\d{2}$/.test(ancestorCode) &&
+      districtMatchesSearchScope(descendantCode, ancestorCode)) return true;
   let current = index.canonicalByCode.get(descendantCode) ?? null;
   const visited = new Set<string>();
   while (current?.parentRegionCode && !visited.has(current.regionCode)) {
@@ -432,13 +439,14 @@ function compatibilityForCode(
   const sggMatch = /^SGG_(\d{5})$/.exec(input.selectedUniverseCode);
   if (sggMatch) {
     const selectedCode = sggMatch[1];
-    if (regionCode === selectedCode) return "COMPATIBLE";
+    if (districtMatchesSearchScope(regionCode, selectedCode)) return "COMPATIBLE";
     if (isAncestorCode(index, regionCode, selectedCode)) return "COMPATIBLE";
     return "INCOMPATIBLE";
   }
   const prefix = input.macroRegionCodePrefix?.trim();
   if (prefix) {
-    return regionCode.startsWith(prefix) ? "COMPATIBLE" : "INCOMPATIBLE";
+    return regionCode.startsWith(prefix) || districtMatchesSearchScope(regionCode, prefix)
+      ? "COMPATIBLE" : "INCOMPATIBLE";
   }
   return "NOT_APPLICABLE";
 }
@@ -446,8 +454,9 @@ function compatibilityForCode(
 function dedupeEntries(entries: readonly RegionAliasEntry[]) {
   const byCode = new Map<string, RegionAliasEntry>();
   for (const entry of sortedEntries(entries)) {
-    if (!byCode.has(entry.canonicalRegionCode)) {
-      byCode.set(entry.canonicalRegionCode, entry);
+    const key = searchDistrictKey(entry.canonicalRegionCode);
+    if (!byCode.has(key)) {
+      byCode.set(key, entry);
     }
   }
   return [...byCode.values()];
@@ -609,7 +618,7 @@ export function resolveRegionAliasV1(
     }
 
     const next = candidates[0];
-    if (selected && selected.canonicalRegionCode !== next.canonicalRegionCode) {
+    if (selected && searchDistrictKey(selected.canonicalRegionCode) !== searchDistrictKey(next.canonicalRegionCode)) {
       const selectedIsAncestor = isAncestorCode(
         index,
         selected.canonicalRegionCode,

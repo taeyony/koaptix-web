@@ -1,5 +1,60 @@
 import type { DiscoveryWarning } from "./types";
 
+// MOIS notice 127039, effective 2026-07-01, Jeonnam/Gwangju district change table.
+// Only for geographic search. Published universe IDs still select their original boards.
+const previousDistrictByCurrent: Readonly<Record<string, string>> = {
+  "12110": "46110",
+  "12130": "46130",
+  "12150": "46150",
+  "12170": "46170",
+  "12190": "46230",
+  "12210": "29110",
+  "12240": "29140",
+  "12270": "29155",
+  "12300": "29170",
+  "12330": "29200",
+  "12710": "46710",
+  "12720": "46720",
+  "12730": "46730",
+  "12740": "46770",
+  "12750": "46780",
+  "12760": "46790",
+  "12770": "46800",
+  "12780": "46810",
+  "12790": "46820",
+  "12800": "46830",
+  "12810": "46840",
+  "12820": "46860",
+  "12830": "46870",
+  "12840": "46880",
+  "12850": "46890",
+  "12860": "46900",
+  "12870": "46910",
+};
+const previousMergedDistricts = new Set(Object.values(previousDistrictByCurrent));
+
+export function searchDistrictKey(code: string) {
+  return /^\d{5}$/.test(code) ? previousDistrictByCurrent[code] ?? code : code;
+}
+
+export function isMergedSearchDistrict(code: string) {
+  return previousMergedDistricts.has(searchDistrictKey(code));
+}
+
+export function districtMatchesSearchScope(district: string, scope: string) {
+  if (!/^\d{5}$/.test(district)) return false;
+  if (/^\d{5}$/.test(scope)) return searchDistrictKey(district) === searchDistrictKey(scope);
+  if (!/^\d{2}$/.test(scope)) return false;
+  const previous = searchDistrictKey(district);
+  if (district.startsWith(scope) || previous.startsWith(scope)) return true;
+  // Geographic searches cover both province codes used by the retained records.
+  // Matching a province does not establish equivalence between individual districts.
+  const province = district.slice(0, 2);
+  if (scope === "42" || scope === "51") return province === "42" || province === "51";
+  if (scope === "45" || scope === "52") return province === "45" || province === "52";
+  return scope === "12" && previousMergedDistricts.has(previous);
+}
+
 export type LegacyDiscoveryFixtureSeed = {
   complexId: string;
   fallbackName: string;

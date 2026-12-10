@@ -3,6 +3,7 @@
  * KOREA_ALL / macro map은 source of truth 체인을 유지한 채 delivery 최적화로 안정화한다.
  */
 
+import { readPriceProvenance, type MapPeak } from "../../../lib/koaptix/priceProvenance";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
@@ -132,6 +133,7 @@ type MapDistrictItem = {
 
   peakComplexMarketCap: number;
   peakComplexName: string | null;
+  peakPrice: MapPeak | null;
 };
 
 type MapAggregationMetadata = {
@@ -610,6 +612,7 @@ async function rowsToMapPayload(
       primaryRank: number | null;
       peakComplexMarketCap: number;
       peakComplexName: string | null;
+  peakPrice: MapPeak | null;
     }
   >();
 
@@ -660,6 +663,7 @@ async function rowsToMapPayload(
       if (marketCap > existing.peakComplexMarketCap) {
         existing.peakComplexMarketCap = marketCap;
         existing.peakComplexName = complexName;
+        existing.peakPrice = complexId && complexName ? { id: complexId, name: complexName, rank: rankAll, amount: marketCap, ...readPriceProvenance(row) } : null;
       }
 
       if (
@@ -691,6 +695,7 @@ async function rowsToMapPayload(
       primaryRank: rankAll,
       peakComplexMarketCap: marketCap,
       peakComplexName: complexName,
+      peakPrice: complexId && complexName ? { id: complexId, name: complexName, rank: rankAll, amount: marketCap, ...readPriceProvenance(row) } : null,
     });
   }
 
@@ -709,6 +714,7 @@ async function rowsToMapPayload(
     let primaryRank: number | null = null;
     let peakComplexMarketCap = 0;
     let peakComplexName: string | null = null;
+    let peakPrice: MapPeak | null = null;
 
     for (const row of rows) {
       const rankAll = toNullableNumber(row.rank_all);
@@ -732,6 +738,7 @@ async function rowsToMapPayload(
       if (marketCap > peakComplexMarketCap) {
         peakComplexMarketCap = marketCap;
         peakComplexName = complexName;
+        peakPrice = complexId && complexName ? { id: complexId, name: complexName, rank: rankAll, amount: marketCap, ...readPriceProvenance(row) } : null;
       }
 
       if (
@@ -757,6 +764,7 @@ async function rowsToMapPayload(
       primaryRank,
       peakComplexMarketCap,
       peakComplexName,
+      peakPrice,
     });
   }
 
@@ -776,6 +784,7 @@ async function rowsToMapPayload(
       primaryRank: group.primaryRank,
       peakComplexMarketCap: group.peakComplexMarketCap,
       peakComplexName: group.peakComplexName,
+      peakPrice: group.peakPrice,
     }))
     .sort((a, b) => b.totalMarketCap - a.totalMarketCap);
 
@@ -821,22 +830,7 @@ async function fetchMapPayloadFromLatestBoard(
       const queryPromise = supabase
         .from("v_koaptix_latest_board_read_model_published")
         .select(
-          `
-            generation_id,
-            publication_version,
-            publication_event_id,
-            published_at,
-            surface_code,
-            snapshot_date,
-            universe_code,
-            complex_id,
-            apt_name_ko,
-            sigungu_name,
-            legal_dong_name,
-            rank_all,
-            rank_delta_w,
-            market_cap_krw
-          `, completeTop1000 ? { count: "exact" } : undefined,
+          "*", completeTop1000 ? { count: "exact" } : undefined,
         )
         .eq("surface_code", "UNIVERSE_SERVICE")
         .eq("universe_code", universeCode)

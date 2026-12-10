@@ -1,0 +1,15 @@
+# Deploy only the frontend and its build configuration.
+/*
+!src
+!public
+/public/koaptix-chart-model-v1/
+!package.json
+!package-lock.json
+!next.config.ts
+!next-env.d.ts
+!tsconfig.json
+!tsconfig.build.json
+!postcss.config.js
+!tailwind.config.ts
+!eslint.config.mjs
+!.vercelignore

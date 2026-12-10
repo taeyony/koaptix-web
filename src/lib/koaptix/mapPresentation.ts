@@ -1,3 +1,6 @@
+import { type MapPeak } from "./priceProvenance";
+import { SPECIAL_CITY } from "./jeonnamGwangju";
+
 // Presentation of an existing published sample and its exact seven-day comparison.
 // Never average percentage changes or substitute missing comparisons with zero.
 type Comparison = { history_snapshot_date: string; market_cap_delta_7d: number };
@@ -58,6 +61,7 @@ export function summarizeMapComparison(
 }
 
 type MapGroup = {
+  peakPrice?: MapPeak | null;
   name: string; query: string; totalMarketCap: number; count: number;
   comparableComplexCount?: number; comparisonDate?: string | null;
   comparableCurrentMarketCapKrw?: number; comparablePreviousMarketCapKrw?: number;
@@ -65,14 +69,16 @@ type MapGroup = {
 };
 
 /** Group published district totals for a national view. Percentages use sums, never averages. */
-export function groupMapProvinces<T extends MapGroup>(rows: readonly T[]) {
+export function groupMapProvinces<T extends MapGroup>(rows: readonly T[], unified = false) {
   const groups = new Map<string, T[]>();
   for (const row of rows) {
-    const province = row.name.split(" ")[0];
-    if (!/^(서울|경기|부산|대구|인천|광주|대전|울산|세종|강원|충북|충남|전북|전남|경북|경남|제주)$/.test(province)) continue;
+    const prefix = row.name.split(" ")[0];
+    const province = unified && ["광주", "전남", "광주광역시", "전라남도", SPECIAL_CITY, "광주특별시"].includes(prefix) ? SPECIAL_CITY : prefix;
+    if (province !== SPECIAL_CITY && !/^(서울|경기|부산|대구|인천|광주|대전|울산|세종|강원|충북|충남|전북|전남|경북|경남|제주)$/.test(province)) continue;
     groups.set(province, [...(groups.get(province) ?? []), row]);
   }
   return [...groups].map(([province, members]) => {
+    const peakPrice = members.reduce<MapPeak | null>((best, row) => row.peakPrice && (!best || row.peakPrice.amount > best.amount) ? row.peakPrice : best, null);
     const representative = [...members].filter(row => row.primaryRank != null).sort((a, b) => a.primaryRank! - b.primaryRank!)[0];
     const verified = members.filter(row => (row.comparableComplexCount ?? 0) > 0 && row.comparisonDate &&
       (row.comparablePreviousMarketCapKrw ?? 0) > 0 && (row.comparableCurrentMarketCapKrw ?? 0) > 0);
@@ -90,6 +96,7 @@ export function groupMapProvinces<T extends MapGroup>(rows: readonly T[]) {
       primaryComplexId: representative?.primaryComplexId ?? null,
       primaryComplexName: representative?.primaryComplexName ?? null,
       primaryRank: representative?.primaryRank ?? null,
+      peakPrice,
       members,
     };
   });

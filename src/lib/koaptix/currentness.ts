@@ -253,6 +253,25 @@ export function requireUniformUniverseServicePublication(
   return selected!;
 }
 
+/** The count is from the same response, filtered to ranks 1 through the requested limit. */
+export function requireCompletePublishedRankWindow(
+  rows: readonly { complex_id: number | string | null; rank_all: number | null }[],
+  count: number | null | undefined,
+  limit: number,
+) {
+  if (count !== rows.length || rows.length === 0 || rows.length > limit) {
+    throw new Error("Incomplete published ranking window");
+  }
+  const seen = new Set<number>();
+  for (const [index, row] of rows.entries()) {
+    const id = requirePositiveInteger(row.complex_id, "complex_id");
+    if (Number(row.rank_all) !== index + 1 || seen.has(id)) {
+      throw new Error("Invalid published ranking sequence");
+    }
+    seen.add(id);
+  }
+}
+
 export function sanitizePublicationCurrentnessRows(
   values: readonly unknown[],
 ): KoaptixPublicationCurrentnessRow[] {

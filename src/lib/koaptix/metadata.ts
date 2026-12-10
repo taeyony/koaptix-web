@@ -1,29 +1,9 @@
+import { formatMarketCapKrw } from "../formatters";
 import type { Metadata } from "next";
 import { getPublicPageComplex, getPublicPageComparison, PUBLIC_SITE_ORIGIN, publicRegionLabel } from "./publicPageData";
 import { buildComparisonSharePath } from "./complexShare";
 
 const METADATA_BASE = new URL(PUBLIC_SITE_ORIGIN);
-
-function formatMarketCapKrw(value: number): string {
-  if (!Number.isFinite(value) || value <= 0) return "-";
-
-  const TRILLION = 1_000_000_000_000;
-  const HUNDRED_MILLION = 100_000_000;
-
-  if (value >= TRILLION) {
-    const amount = value / TRILLION;
-    const digits = amount >= 100 ? 0 : amount >= 10 ? 1 : 2;
-    return `${amount.toFixed(digits)}조원`;
-  }
-
-  if (value >= HUNDRED_MILLION) {
-    const amount = value / HUNDRED_MILLION;
-    const digits = amount >= 100 ? 0 : amount >= 10 ? 1 : 2;
-    return `${amount.toFixed(digits)}억원`;
-  }
-
-  return `${new Intl.NumberFormat("ko-KR").format(value)}원`;
-}
 
 function getDefaultMetadata(): Metadata {
   const title = "KOAPTIX | 우리 아파트 순위 찾기";

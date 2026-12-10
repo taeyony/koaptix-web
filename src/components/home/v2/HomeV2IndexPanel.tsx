@@ -1,5 +1,7 @@
 "use client";
 
+import { regionChoices } from "../../../lib/koaptix/regionChoices";
+import { INTEGRATED_DIRECTORY_SCOPE } from "../../../lib/koaptix/regionComplexDirectory";
 import { useRouter } from "next/navigation";
 import type { HomeIndexChartPayload } from "../../../lib/koaptix/queries";
 import { getHomeUniverseRegistry, getUniverseLabel } from "../../../lib/koaptix/universes";
@@ -44,7 +46,7 @@ export function HomeV2IndexPanel({ index, summary, summaryStatus = "loading" }: 
   const router = useRouter();
   const rows = index.rows;
   const ranges = summarizeIndexChanges(rows);
-  const options = getHomeUniverseRegistry().filter(item => item.scope === "MACRO");
+  const options = regionChoices(getHomeUniverseRegistry().filter(item => item.scope === "MACRO"), index.requestedUniverseCode);
 
   return (
     <section id="index" tabIndex={-1} data-testid="public-service-index" className="order-3 min-w-0 border-b border-[var(--ko-border)] py-8 lg:order-3 lg:border-b-0 lg:border-l lg:px-8">
@@ -52,7 +54,7 @@ export function HomeV2IndexPanel({ index, summary, summaryStatus = "loading" }: 
       <label className="mt-4 flex items-center gap-3 text-caption font-semibold text-muted">
         표시 지역
         <select aria-label="지수 표시 지역" value={index.requestedUniverseCode}
-          onChange={event => router.push('/?universe=' + encodeURIComponent(event.target.value) + '#index')}
+          onChange={event => router.push(event.target.value === INTEGRATED_DIRECTORY_SCOPE ? '/regions/jeonnam-gwangju' : '/?universe=' + encodeURIComponent(event.target.value) + '#index')}
           className="ko-index-select min-w-0 flex-1 rounded-lg border border-[var(--ko-border)] px-3 py-3 text-control font-semibold focus-visible:outline-2 focus-visible:outline-accent">
           {!options.some(item => item.code === index.requestedUniverseCode) ? <option value={index.requestedUniverseCode}>{getUniverseLabel(index.requestedUniverseCode)}</option> : null}
           {options.map(item => <option key={item.code} value={item.code}>{item.label}</option>)}
@@ -67,7 +69,6 @@ export function HomeV2IndexPanel({ index, summary, summaryStatus = "loading" }: 
         {summary && summary.universeCode === index.requestedUniverseCode ? <dl className="mt-4 grid grid-cols-2 gap-4 tabular-nums" data-testid="index-public-summary">
           <div><dt className="text-caption text-muted">공개 자료 기준일</dt><dd className="mt-1 text-control font-semibold text-ink">{summary.snapshotDate}</dd></div>
           <div><dt className="text-caption text-muted">공개 표본 단지</dt><dd className="mt-1 text-control font-semibold text-ink">{summary.complexCount.toLocaleString("ko-KR")}개</dd></div>
-          <div className="col-span-2"><dt className="text-caption text-muted">표본 시가총액 합계</dt><dd className="mt-1 text-section font-bold text-ink">{numberFormat.format(summary.totalMarketCapKrw / 1e12)}조원</dd></div>
         </dl> : <p className="mt-4 text-sm text-muted" role="status">{summaryStatus === "loading" ? "선택한 지역의 공개 집계를 확인하고 있어요…" : "선택한 지역의 공개 집계를 불러오지 못했어요. 지역별 지도에서 다시 시도해 주세요."}</p>}
         <p className="ko-copy mt-3 text-caption text-muted">위 합계는 공개 랭킹 표본의 현황이며 공식 지수 값이 아닙니다.</p>
         <p className="mt-2 text-caption text-muted">공식 기준 · {KOAPTIX_OFFICIAL_BASE_DATE} = 1,000 · 공식 추이는 아직 검증 중이에요</p>

@@ -1,10 +1,15 @@
 "use client";
+import { nationalBoardMinimum } from "../../lib/koaptix/publicBoardRefresh";
+import { currentRankingWeek } from "../../lib/koaptix/weeklyFreshness";
+import { useReleaseState } from "../../hooks/useReleaseState";
 
+import { ComplexFactsLink } from "./ComplexFactsLink";
+import { DirectoryModeNav } from "../DirectoryModeNav";
 import Link from "next/link";
-import { startTransition, useState, useMemo, useCallback, useEffect, useRef } from "react";
+import { startTransition, useState, useMemo, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useSearchParams, usePathname, useRouter } from "next/navigation";
 import { RankingCard } from "./RankingCard";
-import { DISCOVERY_SEARCH_REQUEST_TIMEOUT_MS } from "../../lib/koaptix/discoverySearch";
+import { DISCOVERY_SEARCH_REQUEST_TIMEOUT_MS, SEARCH_NAME_LOOKUP_INCOMPLETE, SEARCH_PARTIAL_RESULTS_MESSAGE } from "../../lib/koaptix/discoverySearch";
 import { matchesComplexNameQuery } from "../../lib/koaptix/nameSearch";
 import { SearchProgress } from "./SearchProgress";
 import type {
@@ -21,14 +26,20 @@ import type {
 import type { UniverseOption } from "../../lib/koaptix/universes";
 import { useBookmarks } from "../../hooks/useBookmarks";
 import ComparisonSheet from "./ComparisonSheet";
+import RankingDataDates, { publicationForBoard } from "./RankingDataDates";
 import { getComparisonFacts, getComparisonStartPath } from "../../lib/koaptix/comparisonFacts";
+import { usePublicationRefreshKey } from "./PublicationAutoRefresh";
 import { parseRankingSort, sortRankingItems, type RankingSort } from "../../lib/koaptix/rankingPresentation";
 import { commonRankMovement } from "../../lib/koaptix/weeklyRankComparison";
 import { parseComparisonIds, isComparisonDate } from "../../lib/koaptix/complexShare";
-import { matchesStructuredDistrict } from "../../lib/koaptix/districtIdentity";
+import { matchesPublishedNameAndPlace, matchesStructuredDistrict, parseDistrictIdentity, resolveSidoFromUniverseCode } from "../../lib/koaptix/districtIdentity";
+import { readRefreshableRanking, requireNonRegressingPublication } from "../../lib/koaptix/publicBoardRefresh";
+import { requireUniformUniverseServicePublication, type KoaptixPublicationSelectionIdentity } from "../../lib/koaptix/currentness";
 export { parseDistrictIdentity, resolveSidoFromUniverseCode } from "../../lib/koaptix/districtIdentity";
 import { ComplexDetailSheet } from "./ComplexDetailSheet";
 import UniverseSelector from "./UniverseSelector";
+import { isRegionalBoard, isRegionalQuery, regionDirectoryHref } from "../../lib/koaptix/jeonnamGwangju";
+import { complexDirectoryHref, INTEGRATED_DIRECTORY_SCOPE, publishedDirectoryHref } from "../../lib/koaptix/regionComplexDirectory";
 import {
   BetaDisclosure,
   LAUNCH_COPY,
@@ -74,6 +85,7 @@ type RankingsApiResponse = {
   degraded?: boolean;
   latestBoardDate?: string | null;
   snapshot_date?: string | null;
+  published_at?: string | null;
   reason?: string | null;
   count?: number;
   items?: RankingItem[];
@@ -82,19 +94,37 @@ type RankingsApiResponse = {
 
 type DiscoverySearchApiResponse = RegionAliasApiMetadata & {
   ok?: boolean;
+  partial?: boolean;
+  degraded?: boolean;
   localItems?: RankingItem[];
   globalItems?: RankingItem[];
   discoveryCandidates?: DiscoveryCandidate[];
+  directoryCandidates?: DiscoveryCandidate[];
+  directoryChoices?: { label: string; query: string }[];
+  directoryHasMore?: boolean;
+  source?: string;
+  renderedUniverseCode?: string;
   message?: string;
 };
 
 type DiscoverySearchPayload = {
+  completeDirectory: boolean;
   rankedMatchIds: string[];
+  choices: { label: string; query: string }[];
+  hasMore: boolean;
   globalItems: RankingItem[];
   discoveryCandidates: DiscoveryCandidate[];
   regionResolution: RegionResolutionResult | null;
   clarificationChoices: RegionClarificationChoice[];
   warnings: string[];
+};
+
+type DiscoverySearchOutcome = {
+  key: string;
+  // A complete directory response contains no published rank or valuation.
+  publication: string | null;
+  result: DiscoverySearchPayload | null;
+  error?: string;
 };
 
 type RankingBoardDeliveryMeta = {
@@ -109,12 +139,15 @@ type RankingBoardDeliveryMeta = {
   fallbackUsed: boolean;
   degraded: boolean;
   latestBoardDate: string | null;
+  hasMore?: boolean;
+  publishedAt?: string | null;
   reason: string | null;
 };
 
 type RankingBoardPayload = {
   items: RankingItem[];
   delivery: RankingBoardDeliveryMeta;
+  publication?: KoaptixPublicationSelectionIdentity;
 };
 
 type BoardRequestStatus =
@@ -258,6 +291,7 @@ function buildLocalRankingPayload(
       fallbackUsed: delivery?.fallbackUsed ?? false,
       degraded: delivery?.degraded ?? false,
       latestBoardDate: delivery?.latestBoardDate ?? null,
+      publishedAt: publicationForBoard(universeCode, delivery?.latestBoardDate ?? null, undefined, items[0]),
       reason: delivery?.reason ?? null,
     },
   };
@@ -298,12 +332,14 @@ function buildRankingPayload(
         toFiniteNumberOrNull(json.count) ??
         items.length,
       resultCount,
+      hasMore: (json as RankingsApiResponse & {hasMore?: boolean}).hasMore === true,
       source: json.source ?? "unknown",
       cacheState: json.cacheState ?? "unknown",
       fallbackMode,
       fallbackUsed,
       degraded,
       latestBoardDate: latestBoardDate ?? json.snapshot_date ?? null,
+      publishedAt: publicationForBoard(renderedUniverseCode, latestBoardDate ?? json.snapshot_date ?? null, json, items[0]),
       reason: json.reason ?? json.message ?? null,
     },
   };
@@ -318,14 +354,29 @@ const RANKING_DISCOVERY_SEARCH_LIMIT = 8;
 const RANKING_DISCOVERY_SEARCH_MIN_QUERY_LENGTH = 2;
 const RANKING_DISCOVERY_SEARCH_DEBOUNCE_MS = 250;
 
-const DISCOVERY_SEARCH_API = (
-  query: string,
-  universeCode: string,
-  limit = RANKING_DISCOVERY_SEARCH_LIMIT,
-) =>
-  `/api/search?q=${encodeURIComponent(query)}&universe_code=${encodeURIComponent(
-    universeCode,
-  )}&limit=${limit}`;
+// The DOM exposes the text before hydration, but an unfinished IME composition
+// is observable only via events. Capture that state until React takes over.
+const initialCompositionScript = `{
+  const script = document.currentScript;
+  const board = script.parentElement;
+  let composing = null;
+  const remember = event => { composing = event.type === "compositionstart" ? event.target : null; };
+  board.addEventListener("compositionstart", remember);
+  board.addEventListener("compositionend", remember);
+  script.takeComposingInput = () => {
+    board.removeEventListener("compositionstart", remember);
+    board.removeEventListener("compositionend", remember);
+    delete script.takeComposingInput;
+    return composing;
+  };
+}`;
+
+function discoverySearchUrl(query: string, universe: string, district: string, localOnly = false) {
+  const params = new URLSearchParams({ q: query, universe_code: universe,
+    mode: localOnly ? "board_facts" : "board", limit: String(RANKING_DISCOVERY_SEARCH_LIMIT) });
+  if (district) params.set("district", district);
+  return "/api/search?" + params.toString();
+}
 
 function getHomeBoardRequestLimit(
   apiBasePath: string,
@@ -397,16 +448,27 @@ async function readDiscoveryCandidates(
       json.regionResolution?.state === "UNIVERSE_CONFLICT") &&
     hasValidClarificationChoices(json.clarificationChoices);
 
-  if ((!response.ok || json.ok === false) && !isValidClarificationConflict) {
+  if ((json.renderedUniverseCode && json.renderedUniverseCode !== universeCode) || json.degraded ||
+      (!isValidClarificationConflict && (!response.ok || json.ok !== true ||
+        !Array.isArray(json.localItems) || !Array.isArray(json.globalItems) || !Array.isArray(json.discoveryCandidates)))) {
     throw new Error(
-      json.message ?? `Request failed: ${response.status} ${input}`,
+      "검색을 불러오지 못했어요. 단지가 없다는 뜻은 아니에요. 잠시 후 다시 검색해 주세요.",
     );
   }
 
+  const verified = (json.source === "verified_facts_directory" ? json.discoveryCandidates : json.directoryCandidates) ?? [];
+  const candidates = new Map<string, DiscoveryCandidate>();
+  for (const candidate of [...verified, ...(json.discoveryCandidates ?? [])]) {
+    if (candidate.discoveryStatus === "OBSERVATION_READY" && !candidates.has(candidate.complexId)) candidates.set(candidate.complexId, candidate);
+  }
   return {
-    rankedMatchIds: (json.localItems ?? []).filter(item => item.universeCode === universeCode).map(item => item.complexId),
+    completeDirectory: json.source === "verified_facts_directory" && json.partial === false &&
+      json.localItems?.length === 0 && json.globalItems?.length === 0 && !json.warnings?.length,
+    rankedMatchIds: [...(json.localItems ?? []).filter(item => item.universeCode === universeCode).map(item => item.complexId), ...verified.map(item => item.complexId)],
     globalItems: (json.globalItems ?? []).filter(item => item.universeCode && item.universeCode !== universeCode),
-    discoveryCandidates: json.discoveryCandidates ?? [],
+    discoveryCandidates: [...candidates.values()],
+    choices: json.directoryChoices ?? [],
+    hasMore: json.directoryHasMore === true,
     regionResolution: json.regionResolution ?? null,
     clarificationChoices: json.clarificationChoices ?? [],
     warnings: json.warnings ?? [],
@@ -419,6 +481,8 @@ async function readRankingPayload(
   expectedUniverseCode: string,
   requestedLimit: number,
   strictUniverseIdentity: boolean,
+  minimumPublicationKey: string,
+  previousPublication?: KoaptixPublicationSelectionIdentity,
 ): Promise<RankingBoardPayload> {
   const response = await fetch(input, {
     method: "GET",
@@ -427,12 +491,16 @@ async function readRankingPayload(
   });
 
   const json = (await response.json()) as RankingsApiResponse;
+  if (signal.aborted) throw new DOMException("Aborted", "AbortError");
 
   if (!response.ok || json.ok === false) {
     throw new Error(
       json.message ?? `Request failed: ${response.status} ${input}`,
     );
   }
+  const publication = strictUniverseIdentity
+    ? readRefreshableRanking(json, expectedUniverseCode, requestedLimit, minimumPublicationKey, previousPublication)
+    : undefined;
 
   const payload = buildRankingPayload(
     json,
@@ -450,7 +518,7 @@ async function readRankingPayload(
     );
   }
 
-  return payload;
+  return { ...payload, publication };
 }
 
 export function RankingBoardClient({
@@ -469,6 +537,7 @@ export function RankingBoardClient({
   presentation = "default",
 }: RankingBoardClientProps) {
   const pathname = usePathname();
+  const observedPublication = usePublicationRefreshKey();
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -481,6 +550,7 @@ export function RankingBoardClient({
   );
   const isWeeklyMovementFullBoard =
     presentation === "weekly-movement-full-board";
+  const explicitPublished = isWeeklyMovementFullBoard && searchParams?.get("view") === "published";
   const isHomeFlagship = presentation === "home-flagship";
 
   const urlUniverseCode = resolveBoardUniverseCode(
@@ -497,6 +567,7 @@ export function RankingBoardClient({
 
   const [boardUniverseCode, setBoardUniverseCode] =
     useState<UniverseCodeValue>(urlUniverseCode);
+  const publicationKey = observedPublication || (boardUniverseCode === "KOREA_ALL" ? nationalBoardMinimum : "");
   const [boardItems, setBoardItems] = useState<RankingItem[]>(items);
   const [boardDeliveryMeta, setBoardDeliveryMeta] =
     useState<RankingBoardDeliveryMeta>(
@@ -521,24 +592,25 @@ export function RankingBoardClient({
     initialSelectedComplexId,
   );
 
-  const [searchQuery, setSearchQuery] = useState(initialSearchQuery);
-  const [rankedNameMatches, setRankedNameMatches] = useState<{ scopeKey: string; ids: string[]; globalItems: RankingItem[] } | null>(null);
-  const [discoveryCandidates, setDiscoveryCandidates] = useState<
-    DiscoveryCandidate[]
-  >([]);
-  const [selectedDiscoveryCandidate, setSelectedDiscoveryCandidate] =
-    useState<DiscoveryCandidate | null>(null);
-  const [searchRegionResolution, setSearchRegionResolution] =
-    useState<RegionResolutionResult | null>(null);
-  const [searchClarificationChoices, setSearchClarificationChoices] = useState<
-    RegionClarificationChoice[]
-  >([]);
-  const [searchRegionWarnings, setSearchRegionWarnings] = useState<string[]>([]);
-  const [isDiscoverySearchPending, setIsDiscoverySearchPending] = useState(false);
-  const [discoverySearchError, setDiscoverySearchError] = useState<{
-    scopeKey: string;
-    message: string;
-  } | null>(null);
+  const [searchQuery, setSearchQuery] = useReleaseState("ranking:" + presentation + ":query", syncRankingUrlState ? initialSearchQuery : "");
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const compositionScriptRef = useRef<HTMLScriptElement & {takeComposingInput?: () => EventTarget | null}>(null);
+  const [composingSearch, setComposingSearch] = useState(false);
+  const discoveryScopeKey = JSON.stringify([boardUniverseCode, districtQueryLocal, searchQuery.trim().toLowerCase()]);
+  const regionalSearchLink = isRegionalQuery(searchQuery) ? <a href={regionDirectoryHref(searchQuery)} className="ko-text-link inline-flex min-h-10 items-center">전남광주통합특별시 공개 단지에서 찾기</a> : null;
+  const [searchAttempt, setSearchAttempt] = useState(0);
+  const [searchOutcome, setSearchOutcome] = useState<DiscoverySearchOutcome | null>(null);
+  const scopedOutcome = !composingSearch && searchOutcome?.key === discoveryScopeKey ? searchOutcome : null;
+  const staleSearch = Boolean(scopedOutcome && scopedOutcome.publication !== null && scopedOutcome.publication !== publicationKey);
+  const activeOutcome = staleSearch ? null : scopedOutcome;
+  const activeSearch = activeOutcome?.result;
+  const hasCurrentDiscoveryResponse = Boolean(activeSearch);
+  const currentDiscoverySearchError = activeOutcome?.error;
+  const needsSecondCharacter = searchQuery.trim().length === 1;
+  const isDiscoverySearchPending = !composingSearch && searchQuery.trim().length >= RANKING_DISCOVERY_SEARCH_MIN_QUERY_LENGTH && !activeOutcome;
+  const searchRegionResolution = activeSearch?.regionResolution;
+  const searchClarificationChoices = activeSearch?.clarificationChoices ?? [];
+  const searchRegionWarnings = activeSearch?.warnings ?? [];
   const [selectedTierFilter, setSelectedTierFilter] =
     useState<TierFilterKey>(initialSelectedTierFilter);
   const [selectedMovementFilter, setSelectedMovementFilter] =
@@ -551,7 +623,9 @@ export function RankingBoardClient({
 
   const [comparisonItems, setComparisonItems] = useState<RankingItem[]>([]);
   const [rankingSort, setRankingSort] = useState<RankingSort>(() => parseRankingSort(searchParams?.get("sort")));
-  const [listPage, setListPage] = useState({ key: "", count: 50 });
+  const [listPage, setListPage] = useReleaseState("ranking:" + presentation + ":page", { key: "", count: 50 },
+    v => !!v && typeof v === "object" && "key" in v && typeof v.key === "string" &&
+      "count" in v && typeof v.count === "number" && Number.isSafeInteger(v.count) && v.count >= 50);
   const [isComparisonOpen, setIsComparisonOpen] = useState(false);
   const comparisonRestoreRef = useRef("");
   const [comparisonLinkError, setComparisonLinkError] = useState<{ key: string; message: string } | null>(null);
@@ -559,8 +633,14 @@ export function RankingBoardClient({
   const requestedComparisonSeed = searchParams?.get("compareWith") ?? "";
   const requestedComparisonDate = searchParams?.get("comparisonDate") ?? null;
   const requestedComparisonEvent = searchParams?.get("comparisonEvent") ?? null;
-  const comparisonRequestKey = `${boardUniverseCode}:${requestedComparison}:${requestedComparisonSeed}:${requestedComparisonDate}:${requestedComparisonEvent}`;
+  const comparisonRequestKey = `${boardUniverseCode}:${requestedComparison}:${requestedComparisonSeed}:${requestedComparisonDate}:${requestedComparisonEvent}:${publicationKey}`;
 
+  const windowed = isWeeklyMovementFullBoard && !searchQuery.trim() && !districtQueryLocal &&
+    selectedMovementFilter === "ALL" && selectedTierFilter === "ALL" && !showBookmarksOnly &&
+    rankingSort === "rank" && !requestedComparison && !requestedComparisonSeed && !selectedComplexId;
+  const activePageKey = JSON.stringify([boardUniverseCode, boardDeliveryMeta.latestBoardDate, selectedMovementFilter,
+    selectedTierFilter, districtQueryLocal, searchQuery, rankingSort, showBookmarksOnly]);
+  const activeLimit = windowed ? Math.min(boardLimit, listPage.key === activePageKey ? listPage.count : 50) : boardLimit;
   const [complexDetail, setComplexDetail] = useState<ComplexDetail | null>(
     null,
   );
@@ -573,25 +653,39 @@ export function RankingBoardClient({
   const initialBoardErrorRef = useRef(boardError ?? null);
   const initialLatestBoardDateRef = useRef(initialLatestBoardDate);
   const initializedFromServerRef = useRef(false);
+  const acceptedBoardPublicationsRef = useRef<Record<string, KoaptixPublicationSelectionIdentity>>({});
   const boardCacheRef = useRef<Partial<Record<string, RankingBoardPayload>>>(
     {},
   );
   const inflightBoardRef = useRef<
     Partial<Record<string, InflightBoardRequest>>
   >({});
-  const discoverySearchCacheRef = useRef<Record<string, DiscoverySearchPayload>>({});
+  const discoverySearchCacheRef = useRef<Record<string, DiscoverySearchOutcome>>({});
+  const latestPublicationRef = useRef(publicationKey);
+
+  useLayoutEffect(() => {
+    latestPublicationRef.current = publicationKey;
+  }, [publicationKey]);
+
+  useLayoutEffect(() => {
+    // The server-rendered input can receive edits before React attaches its handlers.
+    const input = searchInputRef.current;
+    const composing = compositionScriptRef.current?.takeComposingInput?.();
+    if (input && composing === input) setComposingSearch(true);
+    if (input && input.value !== input.defaultValue) setSearchQuery(input.value);
+  }, []);
 
   const getBoardCacheKey = useCallback(
     (universeCode: UniverseCodeValue) => {
       const requestLimit = getHomeBoardRequestLimit(
         apiBasePath,
         universeCode,
-        boardLimit,
+        activeLimit,
       );
 
-      return `${apiBasePath}::${requestLimit}::${universeCode}`;
+      return `${apiBasePath}::${requestLimit}::${universeCode}::${publicationKey}`;
     },
-    [apiBasePath, boardLimit],
+    [apiBasePath, activeLimit, publicationKey],
   );
 
   const syncLocalStateFromUrl = useCallback(() => {
@@ -626,8 +720,6 @@ export function RankingBoardClient({
   ]);
 
   useEffect(() => {
-    syncLocalStateFromUrl();
-
     const onPopState = () => {
       syncLocalStateFromUrl();
     };
@@ -712,112 +804,58 @@ export function RankingBoardClient({
     replaceUrlParams,
   ]);
 
+  function retrySearch() {
+    delete discoverySearchCacheRef.current[discoveryScopeKey];
+    setSearchOutcome(null);
+    setSearchAttempt(count => count + 1);
+  }
+
   useEffect(() => {
-    const rawQuery = searchQuery.trim();
-    const normalizedQuery = rawQuery.toLowerCase();
-
-    if (normalizedQuery.length < RANKING_DISCOVERY_SEARCH_MIN_QUERY_LENGTH) {
-      const resetId = window.setTimeout(() => {
-        setDiscoveryCandidates([]);
-        setRankedNameMatches(null);
-        setSelectedDiscoveryCandidate(null);
-        setSearchRegionResolution(null);
-        setSearchClarificationChoices([]);
-        setSearchRegionWarnings([]);
-        setIsDiscoverySearchPending(false);
-        setDiscoverySearchError(null);
-      }, 0);
-
-      return () => window.clearTimeout(resetId);
+    if (staleSearch) {
+      setSearchOutcome(null);
+      setSearchAttempt(count => count + 1);
     }
+  }, [staleSearch]);
 
-    const cacheKey = `${boardUniverseCode}::${normalizedQuery}`;
-    const cached = discoverySearchCacheRef.current[cacheKey];
-
-    if (cached) {
-      const cacheId = window.setTimeout(() => {
-        setDiscoveryCandidates(cached.discoveryCandidates);
-        setRankedNameMatches({ scopeKey: cacheKey, ids: cached.rankedMatchIds, globalItems: cached.globalItems });
-        setSearchRegionResolution(cached.regionResolution);
-        setSearchClarificationChoices(cached.clarificationChoices);
-        setSearchRegionWarnings(cached.warnings);
-        setSelectedDiscoveryCandidate(null);
-        setIsDiscoverySearchPending(false);
-        setDiscoverySearchError(null);
-      }, 0);
-
-      return () => window.clearTimeout(cacheId);
-    }
-
-    const controller = new AbortController();
+  useEffect(() => {
+    const query = searchQuery.trim();
+    if (composingSearch || query.length < RANKING_DISCOVERY_SEARCH_MIN_QUERY_LENGTH) return;
+    const key = discoveryScopeKey;
+    let controller: AbortController | undefined;
     let cancelled = false;
-    let timedOut = false;
-    let timeoutId: number | undefined;
-
-    const debounceId = window.setTimeout(async () => {
-      setIsDiscoverySearchPending(true);
-      setDiscoverySearchError(null);
-
-      timeoutId = window.setTimeout(() => {
-        timedOut = true;
-        controller.abort();
-      }, DISCOVERY_SEARCH_REQUEST_TIMEOUT_MS);
-
-      try {
-        const nextPayload = await readDiscoveryCandidates(
-          DISCOVERY_SEARCH_API(rawQuery, boardUniverseCode),
-          controller.signal,
-          boardUniverseCode,
-        );
-
-        if (cancelled) return;
-
-        discoverySearchCacheRef.current[cacheKey] = nextPayload;
-        setDiscoveryCandidates(nextPayload.discoveryCandidates);
-        setRankedNameMatches({ scopeKey: cacheKey, ids: nextPayload.rankedMatchIds, globalItems: nextPayload.globalItems });
-        setSearchRegionResolution(nextPayload.regionResolution);
-        setSearchClarificationChoices(nextPayload.clarificationChoices);
-        setSearchRegionWarnings(nextPayload.warnings);
-        setSelectedDiscoveryCandidate(null);
-      } catch (error) {
-        if (cancelled || (!timedOut && isAbortError(error))) return;
-
-        console.warn("[RankingBoardClient] discovery search skipped", {
-          boardUniverseCode,
-          queryLength: rawQuery.length,
-          timedOut,
-          message:
-            error instanceof Error
-              ? error.message
-              : "discovery_search_unavailable",
-        });
-        setDiscoverySearchError({
-          scopeKey: cacheKey,
-          message: timedOut
-            ? "단지를 찾는 데 시간이 걸리고 있어요. 잠시 후 다시 검색해 주세요."
-            : "단지를 불러오지 못했어요. 잠시 후 다시 검색해 주세요.",
-        });
-        setDiscoveryCandidates([]);
-        setRankedNameMatches(null);
-        setSelectedDiscoveryCandidate(null);
-        setSearchRegionResolution(null);
-        setSearchClarificationChoices([]);
-        setSearchRegionWarnings([]);
-      } finally {
-        if (timeoutId !== undefined) window.clearTimeout(timeoutId);
-        if (!cancelled) {
-          setIsDiscoverySearchPending(false);
-        }
+    const timer = window.setTimeout(async () => {
+      const publication = latestPublicationRef.current;
+      const cached = discoverySearchCacheRef.current[key];
+      if (cached && (cached.publication === null || cached.publication === publication)) {
+        setSearchOutcome(cached);
+        return;
       }
-    }, RANKING_DISCOVERY_SEARCH_DEBOUNCE_MS);
-
-    return () => {
-      cancelled = true;
-      controller.abort();
-      window.clearTimeout(debounceId);
-      if (timeoutId !== undefined) window.clearTimeout(timeoutId);
-    };
-  }, [boardUniverseCode, searchQuery]);
+      const request = async (localOnly: boolean) => {
+        controller = new AbortController();
+        const timerId = window.setTimeout(() => controller?.abort(), DISCOVERY_SEARCH_REQUEST_TIMEOUT_MS);
+        try {
+          return await readDiscoveryCandidates(discoverySearchUrl(query, boardUniverseCode, districtQueryLocal, localOnly), controller.signal, boardUniverseCode);
+        } finally { window.clearTimeout(timerId); }
+      };
+      try {
+        const result = await request(false);
+        if (cancelled) return;
+        const outcome = {key, publication: result.completeDirectory ? null : publication, result};
+        if (!result.warnings.includes(SEARCH_NAME_LOOKUP_INCOMPLETE)) discoverySearchCacheRef.current[key] = outcome;
+        setSearchOutcome(outcome);
+      } catch (error) {
+        if (cancelled) return;
+        const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+        let result: DiscoverySearchPayload | null = null;
+        if (timedOut) {
+          try { result = await request(true); } catch { /* The same retry control covers both sources. */ }
+        }
+        if (!cancelled) setSearchOutcome({ key, result, publication,
+          error: timedOut ? "공개 순위 검색이 지연됐어요." : "검색 결과를 불러오지 못했어요." });
+      }
+    }, discoverySearchCacheRef.current[key] ? 0 : RANKING_DISCOVERY_SEARCH_DEBOUNCE_MS);
+    return () => { cancelled = true; controller?.abort(); window.clearTimeout(timer); };
+  }, [boardUniverseCode, districtQueryLocal, searchQuery, discoveryScopeKey, searchAttempt, composingSearch]);
 
   const fetchBoardUniverse = useCallback(
     async (universeCode: UniverseCodeValue, signal?: AbortSignal) => {
@@ -851,15 +889,17 @@ export function RankingBoardClient({
       const requestLimit = getHomeBoardRequestLimit(
         apiBasePath,
         universeCode,
-        boardLimit,
+        activeLimit,
       );
 
       const baseRequest = readRankingPayload(
-        RANKINGS_API(apiBasePath, universeCode, requestLimit),
+        RANKINGS_API(apiBasePath, universeCode, requestLimit) + (windowed && requestLimit < 1000 ? "&view=window" : ""),
         nextSignal,
         universeCode,
         requestLimit,
         strictUniverseIdentity,
+        publicationKey,
+        acceptedBoardPublicationsRef.current[universeCode],
       );
 
       const entry: InflightBoardRequest = {
@@ -871,6 +911,11 @@ export function RankingBoardClient({
       const request = baseRequest
         .then(
           (nextPayload) => {
+            if (nextSignal.aborted) throw new DOMException("Aborted", "AbortError");
+            if (nextPayload.publication) {
+              requireNonRegressingPublication(nextPayload.publication, publicationKey, acceptedBoardPublicationsRef.current[universeCode]);
+              acceptedBoardPublicationsRef.current[universeCode] = nextPayload.publication;
+            }
             entry.status = "fulfilled";
 
             if (inflightBoardRef.current[cacheKey] === entry) {
@@ -897,7 +942,7 @@ export function RankingBoardClient({
       inflightBoardRef.current[cacheKey] = entry;
       return request;
     },
-    [apiBasePath, boardLimit, getBoardCacheKey],
+    [apiBasePath, activeLimit, getBoardCacheKey, publicationKey, windowed],
   );
 
   useEffect(() => {
@@ -914,10 +959,22 @@ export function RankingBoardClient({
       const boardRequestLimit = getHomeBoardRequestLimit(
         apiBasePath,
         boardUniverseCode,
-        boardLimit,
+        activeLimit,
       );
 
       if (hasUsableServerSeed) {
+        // Seed identity is the first lower bound; a slow older response cannot
+        // replace a newer verified server board on the first refresh.
+        try {
+          acceptedBoardPublicationsRef.current[boardUniverseCode] =
+            requireUniformUniverseServicePublication(initialItems.map(item => ({
+              ...item, universe_code: item.universe_code ?? item.universeCode,
+              snapshot_date: item.snapshotDate,
+            })), boardUniverseCode);
+        } catch {
+          // Legacy non-identity seeds remain unchanged; HTTP adoption still
+          // requires the current public response contract above.
+        }
         const serverSeedPayload = buildLocalRankingPayload(
           initialItems,
           boardUniverseCode,
@@ -1023,6 +1080,7 @@ export function RankingBoardClient({
         setBoardDeliveryMeta((prev) => ({
           ...prev,
           requestedUniverseCode: boardUniverseCode,
+          source: prev.source === "client_pending" ? "client_error" : prev.source,
           cacheState: timedOut ? "client_timeout" : "client_error",
           fallbackMode: timedOut
             ? "client_timeout_preserve_previous"
@@ -1031,7 +1089,7 @@ export function RankingBoardClient({
           degraded: true,
           reason: message,
         }));
-        setLiveBoardError(message);
+        setLiveBoardError(timedOut ? "랭킹 응답이 지연되고 있어요. 잠시 후 다시 확인해 주세요." : "선택한 지역의 랭킹을 불러오지 못했어요.");
 
         if (timedOut) {
           console.warn("[RankingBoardClient] board fetch timeout", {
@@ -1061,7 +1119,7 @@ export function RankingBoardClient({
     };
   }, [
     boardUniverseCode,
-    boardLimit,
+    activeLimit,
     apiBasePath,
     fetchBoardUniverse,
     getBoardCacheKey,
@@ -1071,6 +1129,18 @@ export function RankingBoardClient({
       const normalizedNext = resolveBoardUniverseCode(nextUniverseCode);
 
       if (normalizedNext === boardUniverseCode) {
+        return;
+      }
+      if (explicitPublished) {
+        router.push(publishedDirectoryHref({ universe: normalizedNext, q: searchQuery }));
+        return;
+      }
+      if (isWeeklyMovementFullBoard && normalizedNext !== DEFAULT_UNIVERSE_CODE) {
+        router.push(complexDirectoryHref({universe:normalizedNext, q:searchQuery, asOf:searchParams?.get("asOf") ?? ""}));
+        return;
+      }
+      if (isWeeklyMovementFullBoard) {
+        router.push("/ranking");
         return;
       }
 
@@ -1092,7 +1162,7 @@ export function RankingBoardClient({
           requestedLimit: getHomeBoardRequestLimit(
             apiBasePath,
             normalizedNext,
-            boardLimit,
+            activeLimit,
           ),
           renderedLimit: boardItems.length,
           resultCount: boardItems.length,
@@ -1150,13 +1220,8 @@ export function RankingBoardClient({
     setDistrictQueryLocal("");
   }, [replaceUrlParams]);
 
-  const hasSearchRegionBlock =
-    searchRegionResolution?.state === "AMBIGUOUS" ||
-    searchRegionResolution?.state === "UNIVERSE_CONFLICT";
-  const shouldSuppressSearchResults =
-    hasSearchRegionBlock ||
-    (searchQuery.trim().length >= RANKING_DISCOVERY_SEARCH_MIN_QUERY_LENGTH &&
-      isDiscoverySearchPending);
+  const hasSearchRegionBlock = searchRegionResolution?.state === "AMBIGUOUS" || searchRegionResolution?.state === "UNIVERSE_CONFLICT";
+  const shouldSuppressSearchResults = hasSearchRegionBlock || isDiscoverySearchPending || needsSecondCharacter;
 
   const presentationBoardItems = useMemo(() => {
     const deliveryIdentityMatches =
@@ -1174,7 +1239,7 @@ export function RankingBoardClient({
 
   useEffect(() => {
     if (!requestedComparison && !requestedComparisonSeed) { comparisonRestoreRef.current = ""; return; }
-    if (isBoardLoading || boardDeliveryMeta.source === "client_pending" ||
+    if (isBoardLoading || boardDeliveryMeta.source === "client_pending" || boardDeliveryMeta.source === "client_error" ||
       boardDeliveryMeta.renderedUniverseCode !== boardUniverseCode || comparisonRestoreRef.current === comparisonRequestKey) return;
     comparisonRestoreRef.current = comparisonRequestKey;
     if (requestedComparisonSeed) {
@@ -1207,11 +1272,12 @@ export function RankingBoardClient({
     });
   }, [requestedComparison, requestedComparisonSeed, requestedComparisonDate, requestedComparisonEvent, comparisonRequestKey, boardUniverseCode, boardDeliveryMeta, presentationBoardItems, isBoardLoading]);
 
+  const fresh = currentRankingWeek(presentationBoardItems[0]?.snapshotDate);
   const filteredItems = useMemo(() => {
     if (shouldSuppressSearchResults) return [];
     let result = presentationBoardItems;
 
-    if (isWeeklyMovementFullBoard && selectedMovementFilter !== "ALL") {
+    if (fresh && isWeeklyMovementFullBoard && selectedMovementFilter !== "ALL") {
       result = result.filter(
         (item) => normalizeRankMovement(item) === selectedMovementFilter,
       );
@@ -1235,10 +1301,11 @@ export function RankingBoardClient({
 
     if (searchQuery) {
       const lowerQ = searchQuery.trim().toLowerCase();
-      const apiMatches = new Set(rankedNameMatches?.scopeKey === `${boardUniverseCode}::${lowerQ}` ? rankedNameMatches.ids : []);
+      const apiMatches = new Set(activeSearch?.rankedMatchIds);
       result = result.filter(
         (item) =>
           apiMatches.has(item.complexId) ||
+          matchesPublishedNameAndPlace(item, searchQuery) ||
           matchesComplexNameQuery(item.name, searchQuery) ||
           item.name.toLowerCase().includes(lowerQ) ||
           item.sigunguName?.toLowerCase().includes(lowerQ) ||
@@ -1251,9 +1318,9 @@ export function RankingBoardClient({
       result = result.filter((item) => bookmarks.includes(item.complexId));
     }
 
-    return sortRankingItems(result, rankingSort);
+    return sortRankingItems(result, fresh ? rankingSort : "rank");
   }, [
-    presentationBoardItems,
+    presentationBoardItems, fresh,
     rankingSort,
     enableTierFilters,
     isWeeklyMovementFullBoard,
@@ -1262,7 +1329,7 @@ export function RankingBoardClient({
     districtQueryLocal,
     boardUniverseCode,
     searchQuery,
-    rankedNameMatches,
+    activeSearch,
     showBookmarksOnly,
     bookmarks,
     isLoaded,
@@ -1273,7 +1340,7 @@ export function RankingBoardClient({
     selectedTierFilter, districtQueryLocal, searchQuery, rankingSort, showBookmarksOnly]);
   const listVisibleCount = isWeeklyMovementFullBoard ? listPage.key === listPageKey ? listPage.count : 50 : filteredItems.length;
   const visibleItems = isWeeklyMovementFullBoard ? filteredItems.slice(0, listVisibleCount) : filteredItems;
-  const hasCapComparisons = presentationBoardItems.some(item => typeof item.marketCapDeltaPct7d === "number" && Number.isFinite(item.marketCapDeltaPct7d));
+  const hasCapComparisons = fresh && presentationBoardItems.some(item => typeof item.marketCapDeltaPct7d === "number" && Number.isFinite(item.marketCapDeltaPct7d));
 
   const filteredZeroMessage = useMemo(() => {
     if (presentationBoardItems.length === 0 || filteredItems.length > 0) {
@@ -1281,7 +1348,7 @@ export function RankingBoardClient({
     }
 
     if (searchQuery.trim()) {
-      return "선택한 지역의 랭킹에서는 일치하는 단지를 찾지 못했어요.";
+      return "이 범위에서 검색 조건에 맞는 단지를 찾지 못했어요.";
     }
 
     const hasMovementFilter =
@@ -1321,37 +1388,24 @@ export function RankingBoardClient({
     showBookmarksOnly,
   ]);
 
+  const otherRegionSearchItems = useMemo(() => {
+    if (explicitPublished || !activeSearch || shouldSuppressSearchResults || boardUniverseCode !== DEFAULT_UNIVERSE_CODE || districtQueryLocal) return [];
+    const seen = new Set(presentationBoardItems.map(item => item.complexId));
+    return activeSearch.globalItems.filter(item => {
+      if (seen.has(item.complexId)) return false;
+      seen.add(item.complexId);
+      return true;
+    });
+  }, [activeSearch, explicitPublished, shouldSuppressSearchResults, boardUniverseCode, districtQueryLocal, presentationBoardItems]);
   const visibleDiscoveryCandidates = useMemo(() => {
-    if (searchQuery.trim().length < RANKING_DISCOVERY_SEARCH_MIN_QUERY_LENGTH) {
-      return [];
+    if (explicitPublished || !activeSearch) return [];
+    const ranked = new Set(presentationBoardItems.map(item => item.complexId));
+    if (boardUniverseCode === DEFAULT_UNIVERSE_CODE && !districtQueryLocal) {
+      for (const item of activeSearch.globalItems) ranked.add(item.complexId);
     }
-
-    const rankedComplexIds = new Set(
-      presentationBoardItems
-        .map((item) => String(item.complexId ?? "").trim())
-        .filter(Boolean),
-    );
-
-    return discoveryCandidates
-      .filter((candidate) => {
-        if (candidate.discoveryStatus !== "OBSERVATION_READY") return false;
-
-        const complexId = String(candidate.complexId ?? "").trim();
-        if (!complexId || rankedComplexIds.has(complexId)) return false;
-
-        return true;
-      })
-      .slice(0, RANKING_DISCOVERY_SEARCH_LIMIT);
-  }, [presentationBoardItems, discoveryCandidates, searchQuery]);
-
+    return activeSearch.discoveryCandidates.filter(candidate => !ranked.has(candidate.complexId));
+  }, [activeSearch, explicitPublished, presentationBoardItems, boardUniverseCode, districtQueryLocal]);
   const hasDiscoveryCandidates = visibleDiscoveryCandidates.length > 0;
-  const otherRegionSearchItems = !shouldSuppressSearchResults && rankedNameMatches?.scopeKey === `${boardUniverseCode}::${searchQuery.trim().toLowerCase()}`
-    ? rankedNameMatches.globalItems : [];
-  const currentDiscoverySearchError =
-    discoverySearchError?.scopeKey ===
-    `${boardUniverseCode}::${searchQuery.trim().toLowerCase()}`
-      ? discoverySearchError.message
-      : null;
 
   const activeDistrictLabel = useMemo(() => {
     if (!districtQueryLocal) return "";
@@ -1411,7 +1465,7 @@ export function RankingBoardClient({
     };
     void loadComplexDetail();
     return () => { cancelled = true; controller.abort(); };
-  }, [selectedComplexId, boardUniverseCode, selectedDetailDate]);
+  }, [selectedComplexId, boardUniverseCode, selectedDetailDate, publicationKey]);
   const isSuppressingStaleBoard =
     staleBoardUniverseCode !== null &&
     boardItems.length > 0 &&
@@ -1423,6 +1477,7 @@ export function RankingBoardClient({
     : liveBoardError
       ? "degraded"
       : "ready";
+  const boardPending = !liveBoardError && (isBoardLoading || boardDeliveryMeta.source === "client_pending");
   const formattedLatestBoardDate =
     boardDeliveryMeta.requestedUniverseCode === boardUniverseCode &&
     boardDeliveryMeta.renderedUniverseCode === boardUniverseCode
@@ -1430,85 +1485,32 @@ export function RankingBoardClient({
       : null;
   const renderDiscoveryCandidatesSection = () => {
     if (!hasDiscoveryCandidates) return null;
-
-    const selectedCandidateVisible = visibleDiscoveryCandidates.some(
-      (candidate) =>
-        candidate.discoveryId === selectedDiscoveryCandidate?.discoveryId,
-    );
+    const hits = visibleDiscoveryCandidates.slice(0, RANKING_DISCOVERY_SEARCH_LIMIT);
+    if (!hits.length && !activeSearch?.hasMore && visibleDiscoveryCandidates.length <= RANKING_DISCOVERY_SEARCH_LIMIT) return null;
 
     return (
       <div
         data-testid="ranking-discovery-section"
-        className="rounded-2xl border border-amber-400/25 bg-amber-500/10 px-3 py-3 text-left sm:px-4"
+        className="rounded-xl border border-[var(--ko-border)] bg-surface px-4 py-3 text-left"
       >
-        <div className="mb-3 flex items-center justify-between gap-3 text-caption uppercase tracking-label text-amber-200/80">
-          <span>순위 확인 중인 단지</span>
-          <span>{visibleDiscoveryCandidates.length}개 단지</span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-control font-semibold text-ink">단지명·위치 검색 결과</h3>
+          <span className="text-caption text-muted">{hits.length}곳 표시</span>
         </div>
-
-        <div className="space-y-2">
-          {visibleDiscoveryCandidates.map((candidate) => {
-            const isSelected =
-              selectedDiscoveryCandidate?.discoveryId === candidate.discoveryId;
-
-            return (
-              <button
-                key={candidate.discoveryId}
-                type="button"
-                data-testid="ranking-discovery-candidate"
-                data-complex-id={candidate.complexId}
-                onClick={() => setSelectedDiscoveryCandidate(candidate)}
-                className={`w-full rounded-xl border px-3 py-3 text-left transition focus:outline-none ${
-                  isSelected
-                    ? "border-amber-300/60 bg-amber-500/15"
-                    : "border-amber-400/25 bg-black/20 hover:border-amber-300/50 hover:bg-amber-500/15 focus:border-amber-300/50 focus:bg-amber-500/15"
-                }`}
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-full border border-amber-300/40 px-2 py-0.5 text-caption font-semibold text-amber-200">
-                    순위 준비 중
-                  </span>
-                  <span className="min-w-0 truncate text-sm font-semibold text-slate-100">
-                    {candidate.displayName}
-                  </span>
-                </div>
-                <p className="mt-1 truncate text-caption text-slate-500">
-                  {candidate.regionLabel}
-                </p>
-                <p className="mt-2 text-sm leading-copy text-amber-100/80">
-                  {candidate.copy.message}
-                </p>
-              </button>
-            );
-          })}
+        <div className="mt-2">
+          {hits.map(candidate => (
+            <ComplexFactsLink key={candidate.complexId} id={candidate.complexId} name={candidate.displayName} location={candidate.regionLabel} hasSales={candidate.evidenceFlags.hasTradeClean} testId="ranking-discovery-candidate" />
+          ))}
         </div>
-
-        {selectedCandidateVisible && selectedDiscoveryCandidate && (
-          <div className="mt-3 rounded-xl border border-amber-300/20 bg-black/25 px-3 py-3 text-sm leading-copy text-slate-300">
-            <p className="font-semibold text-amber-100">
-              {selectedDiscoveryCandidate.displayName}
-            </p>
-            <p className="mt-1 text-slate-500">
-              {selectedDiscoveryCandidate.regionLabel}
-            </p>
-            <p className="mt-2">{selectedDiscoveryCandidate.copy.helperText}</p>
-            <p className="mt-2 text-slate-500">
-              랭킹 상세는 아직 열리지 않습니다.
-            </p>
-          </div>
-        )}
-
-        {isDiscoverySearchPending && (
-          <p className="mt-3 text-caption text-amber-100/60">
-            추가로 찾은 단지를 확인하고 있어요.
-          </p>
-        )}
+        {(activeSearch?.hasMore || visibleDiscoveryCandidates.length > RANKING_DISCOVERY_SEARCH_LIMIT) &&
+          <p className="mt-2 text-caption text-muted">일치하는 단지가 더 있어요. 지역을 선택하거나 동네를 함께 입력해 주세요.</p>}
       </div>
     );
   };
 
   const renderRegionResolutionNotice = () => {
-    if (!hasSearchRegionBlock && searchRegionWarnings.length === 0) return null;
+    if (searchRegionResolution?.state === "AMBIGUOUS" && activeSearch?.choices.length) return null;
+    if (!hasCurrentDiscoveryResponse || (!hasSearchRegionBlock && !searchRegionWarnings.length)) return null;
 
     return (
       <div
@@ -1520,8 +1522,12 @@ export function RankingBoardClient({
             ? "입력한 지역이 현재 선택한 랭킹 범위와 다릅니다."
             : searchRegionResolution?.state === "AMBIGUOUS"
               ? "검색할 지역을 구체적으로 선택해 주세요."
-              : "지역 해석 없이 기존 검색을 사용합니다."}
+              : searchRegionWarnings.includes(SEARCH_NAME_LOOKUP_INCOMPLETE)
+                ? SEARCH_PARTIAL_RESULTS_MESSAGE
+                : "지역 해석 없이 기존 검색을 사용합니다."}
         </p>
+        {searchRegionWarnings.includes(SEARCH_NAME_LOOKUP_INCOMPLETE) &&
+          <button type="button" onClick={() => retrySearch()} className="ko-text-link min-h-11">검색 다시 시도</button>}
         {searchClarificationChoices.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-2">
             {searchClarificationChoices.map((choice) => (
@@ -1566,6 +1572,7 @@ export function RankingBoardClient({
         data-latest-board-date={boardDeliveryMeta.latestBoardDate ?? ""}
         data-ranking-presentation={presentation}
       >
+        <script ref={compositionScriptRef} dangerouslySetInnerHTML={{__html: initialCompositionScript}} />
         <div
           className={`flex min-w-0 max-w-full shrink-0 flex-col border-b border-slate-800/80 ${
             isWeeklyMovementFullBoard
@@ -1576,21 +1583,42 @@ export function RankingBoardClient({
           }`}
         >
           {isWeeklyMovementFullBoard ? <>
+            <DirectoryModeNav active="published"
+              publishedArea={isRegionalBoard(boardUniverseCode) && searchParams?.get("area") === INTEGRATED_DIRECTORY_SCOPE}
+              filters={{universe:boardUniverseCode,district:districtQueryLocal,q:searchQuery,asOf:searchParams?.get("asOf") ?? ""}} />
+            <RankingDataDates snapshotDate={formattedLatestBoardDate}
+              publishedAt={formattedLatestBoardDate ? boardDeliveryMeta.publishedAt : null}
+              pending={isBoardLoading || boardDeliveryMeta.source === "client_pending"} rankTestId="ranking-freshness" />
             <div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(160px,0.9fr)_minmax(200px,1.4fr)_minmax(190px,1fr)]" data-testid="ranking-toolbar">
-              <UniverseSelector value={boardUniverseCode} options={universeOptions} onChange={handleUniverseChange} density="toolbar" />
-              <label className="min-w-0"><span className="sr-only">아파트 이름·지역 검색</span><input aria-label="아파트 이름·지역 검색" aria-busy={isDiscoverySearchPending} placeholder="아파트 이름·지역 검색" value={searchQuery} onChange={event => setSearchQuery(event.target.value)} className="min-h-11 w-full rounded-lg border border-[var(--ko-border)] bg-surface px-3 py-2 text-input text-ink outline-none focus:border-accent" /></label>
-              <label className="min-w-0"><span className="sr-only">랭킹 정렬</span><select aria-label="랭킹 정렬" className="ko-index-select min-h-11 w-full rounded-lg border border-[var(--ko-border)] px-3 py-2 text-control font-semibold" value={rankingSort} onChange={event => setRankingSort(parseRankingSort(event.target.value))}>
+              <UniverseSelector value={boardUniverseCode} options={universeOptions} onChange={handleUniverseChange} density="toolbar"
+                specialCityHref={explicitPublished ? publishedDirectoryHref({ universe: INTEGRATED_DIRECTORY_SCOPE }) : undefined} />
+              <div className="min-w-0"><form action="/regions/complexes" className="flex items-center gap-1" onSubmit={event => {if (composingSearch) event.preventDefault();}}>
+                <input type="hidden" name="universe" value={boardUniverseCode}/>
+                {districtQueryLocal && <input type="hidden" name="district" value={districtQueryLocal}/>}
+                {searchParams?.get("asOf") && <input type="hidden" name="asOf" value={searchParams.get("asOf")!}/>}
+                <input type="search" name="q" maxLength={100} ref={searchInputRef} aria-label="아파트 이름·지역 검색" aria-busy={isDiscoverySearchPending} placeholder="단지명 또는 동네" value={searchQuery}
+                  onChange={event => setSearchQuery(event.target.value)} onCompositionStart={() => setComposingSearch(true)} onCompositionEnd={() => setComposingSearch(false)}
+                  onCompositionUpdate={() => setComposingSearch(true)}
+                  onKeyDown={event => {if (event.key === "Enter" && (composingSearch || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)) event.preventDefault();}}
+                  className="min-h-11 w-full rounded-lg border border-[var(--ko-border)] bg-surface px-3 py-2 text-input text-ink outline-none focus:border-accent" />
+                <button className="min-h-11 shrink-0 rounded-lg border border-[var(--ko-border)] px-3 font-semibold text-accent" type="submit">전체 단지 검색</button>
+              </form>{regionalSearchLink}</div>
+              <label className="min-w-0"><span className="sr-only">랭킹 정렬</span><select aria-label="랭킹 정렬" className="ko-index-select min-h-11 w-full rounded-lg border border-[var(--ko-border)] px-3 py-2 text-control font-semibold" value={fresh ? rankingSort : "rank"} disabled={!fresh} onChange={event => setRankingSort(parseRankingSort(event.target.value))}>
                 <option value="rank">시가총액 순위순</option><option value="rank-up">순위가 많이 오른 순</option><option value="rank-down">순위가 많이 내린 순</option><option value="cap-up" disabled={!hasCapComparisons}>시총 증가율순{hasCapComparisons ? "" : " · 비교 준비 중"}</option><option value="cap-down" disabled={!hasCapComparisons}>시총 감소율순{hasCapComparisons ? "" : " · 비교 준비 중"}</option>
               </select></label>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap gap-2" role="group" aria-label="공통 단지 순위 비교" data-testid="ranking-movement-filters">
-                {MOVEMENT_FILTER_OPTIONS.map(movement => <button key={movement.key} type="button" data-movement-filter={movement.key.toLowerCase()} aria-pressed={selectedMovementFilter === movement.key} onClick={() => setSelectedMovementFilter(movement.key)} className={`min-h-11 rounded-lg border px-3 py-2 text-control font-semibold ${selectedMovementFilter === movement.key ? "border-accent bg-[var(--ko-accent-soft)] text-accent" : "border-[var(--ko-border)] bg-surface text-muted"}`}>{movement.label}</button>)}
+                {fresh && MOVEMENT_FILTER_OPTIONS.map(movement => <button key={movement.key} type="button" data-movement-filter={movement.key.toLowerCase()} aria-pressed={selectedMovementFilter === movement.key} onClick={() => setSelectedMovementFilter(movement.key)} className={`min-h-11 rounded-lg border px-3 py-2 text-control font-semibold ${selectedMovementFilter === movement.key ? "border-accent bg-[var(--ko-accent-soft)] text-accent" : "border-[var(--ko-border)] bg-surface text-muted"}`}>{movement.label}</button>)}
               </div>
               <div className="flex flex-wrap items-center gap-3 text-caption text-muted">
-                {formattedLatestBoardDate ? <span data-testid="ranking-freshness">기준일 {formattedLatestBoardDate}</span> : null}
-                {isBoardLoading || boardDeliveryMeta.source === "client_pending" ? <span role="status">랭킹 불러오는 중</span> : null}
-                <span aria-live="polite" data-testid="ranking-visible-count">표시 {visibleItems.length}개 / 검색·필터 결과 {filteredItems.length}개 / 전체 {presentationBoardItems.length}개</span>
+                {boardPending ? <span role="status">랭킹 불러오는 중</span> : null}
+                {presentationBoardItems.length > 0 || (!boardPending && !liveBoardError) ? (
+                <span aria-live="polite" data-testid="ranking-visible-count">{searchQuery.trim() ? (isDiscoverySearchPending ? "단지 검색 중" : needsSecondCharacter ? null :
+                  currentDiscoverySearchError || searchRegionWarnings.includes(SEARCH_NAME_LOOKUP_INCOMPLETE) ? "확인된 검색 결과만 표시" :
+                  <>공개 순위 {filteredItems.length}곳{hasDiscoveryCandidates && <> · 단지 상세 {Math.min(visibleDiscoveryCandidates.length, RANKING_DISCOVERY_SEARCH_LIMIT)}곳 표시</>}</>) :
+                  <>{windowed && boardDeliveryMeta.hasMore ? `공표 순위 상위 ${visibleItems.length}곳 표시` : `표시 ${visibleItems.length}곳 / 검색·필터 결과 ${filteredItems.length}곳 / 불러온 목록 ${presentationBoardItems.length}곳`}</>}</span>
+                ) : null}
               </div>
             </div>
             <details className="text-caption text-muted" data-testid="ranking-extra-filters">
@@ -1601,10 +1629,14 @@ export function RankingBoardClient({
                 {districtQueryLocal ? <button type="button" onClick={clearDistrict} className="min-h-10 rounded-lg border border-[var(--ko-border)] px-3 py-2 text-control">{activeDistrictLabel} 조건 지우기 ×</button> : null}
               </div>
             </details>
-            <p className="text-caption text-muted">순위 차이는 두 기록의 공통 단지끼리 비교해요. 시총 변화율은 계산 근거가 확인된 경우에만 표시해요.</p>
-            {liveBoardError ? <p role="alert" className="text-caption text-down">{liveBoardError}</p> : null}
+            <div className="flex flex-wrap items-center gap-x-4 text-caption text-muted">
+              <span>이 순위표에는 기준일의 시가총액을 공개한 단지만 나와요. 공통 단지는 두 기준일 모두 순위표에 든 곳이에요.</span>
+            </div>
+            {liveBoardError && presentationBoardItems.length > 0 ? (
+              <p role="alert" className="text-caption text-down">새 랭킹을 확인하지 못했어요. 마지막으로 확인한 {formattedLatestBoardDate && <>{formattedLatestBoardDate} 기준 </>}{presentationBoardItems.length.toLocaleString("ko-KR")}개 단지를 표시합니다.</p>
+            ) : null}
             {comparisonLinkError?.key === comparisonRequestKey ? <p role="alert" className="text-caption text-down">{comparisonLinkError.message}</p> : null}
-            {isSuppressingStaleBoard ? <p data-testid="ranking-board-degraded-state" className="text-caption text-muted">선택한 지역의 랭킹을 불러오고 있어요.</p> : null}
+            {boardPending && isSuppressingStaleBoard ? <p data-testid="ranking-board-degraded-state" className="text-caption text-muted">선택한 지역의 랭킹을 불러오고 있어요.</p> : null}
           </> : <>
           <div
             className={
@@ -1628,7 +1660,7 @@ export function RankingBoardClient({
 
               {isWeeklyMovementFullBoard && (
                 <p className="mt-1 text-caption font-semibold uppercase tracking-label text-cyan-300">
-                  전주·금주에 모두 있던 단지 안에서 순위를 비교해요. 현재 공표 순위와는 별개예요.
+                  {fresh ? "두 주에 모두 있는 단지끼리 순위를 비교해요." : "표시한 기준일에 공표된 순위예요."}
                 </p>
               )}
 
@@ -1639,7 +1671,7 @@ export function RankingBoardClient({
                   }`}
                 >
                   {isHomeFlagship
-                    ? "단지 전체의 추정 가치 순위와 지난주보다 얼마나 달라졌는지 함께 확인해 보세요."
+                    ? "기준일의 단지 전체 추정 가치와 순위를 확인해 보세요."
                     : LAUNCH_COPY.boardIntro}
                 </p>
               )}
@@ -1647,20 +1679,22 @@ export function RankingBoardClient({
 
             <div className="flex shrink-0 flex-wrap items-center gap-2">
               {isWeeklyMovementFullBoard && formattedLatestBoardDate && (
-                <span
+                <time
                   className="w-fit rounded-full border border-slate-700 bg-slate-900/80 px-2.5 py-1 text-caption font-semibold uppercase tracking-label text-slate-300"
+                  dateTime={formattedLatestBoardDate}
                   data-testid="ranking-freshness"
                 >
                   기준일 {formattedLatestBoardDate}
-                </span>
+                </time>
               )}
               {isHomeFlagship && formattedLatestBoardDate && (
-                <span
+                <time
                   className="w-fit rounded-full border border-slate-700 bg-slate-950/80 px-2.5 py-1 font-mono tabular-nums text-caption font-semibold uppercase tracking-label text-slate-300"
+                  dateTime={formattedLatestBoardDate}
                   data-testid="home-ranking-freshness"
                 >
                   기준일 {formattedLatestBoardDate}
-                </span>
+                </time>
               )}
               {isBoardLoading && (
                 <span className="w-fit rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1 text-caption font-semibold uppercase tracking-label text-cyan-300">
@@ -1697,14 +1731,14 @@ export function RankingBoardClient({
               {comparisonLinkError?.key === comparisonRequestKey ? <p role="alert" className="mb-3 text-control text-amber-300">{comparisonLinkError.message}</p> : null}
               <div className="mb-2 flex items-center justify-between gap-3">
                 <span className="text-caption font-semibold uppercase tracking-label text-cyan-300">
-                  이번 주 순위 변화
+                  공개 기록 간 순위 변화
                 </span>
                 <span className="text-caption text-slate-500">
                   공개된 자료 기준
                 </span>
               </div>
               <div className="grid grid-cols-4 gap-2 sm:flex sm:flex-wrap">
-                {MOVEMENT_FILTER_OPTIONS.map((movement) => {
+                {fresh && MOVEMENT_FILTER_OPTIONS.map((movement) => {
                   const isActive = selectedMovementFilter === movement.key;
 
                   return (
@@ -1727,11 +1761,11 @@ export function RankingBoardClient({
               </div>
               <label className="mt-3 flex flex-wrap items-center gap-3 text-control text-slate-300">
                 정렬
-                <select aria-label="랭킹 정렬" className="ko-index-select min-h-11 max-w-full rounded-lg border border-[var(--ko-border)] px-3 py-2 font-semibold text-ink" value={rankingSort} onChange={event => setRankingSort(parseRankingSort(event.target.value))}>
+                <select aria-label="랭킹 정렬" className="ko-index-select min-h-11 max-w-full rounded-lg border border-[var(--ko-border)] px-3 py-2 font-semibold text-ink" value={fresh ? rankingSort : "rank"} disabled={!fresh} onChange={event => setRankingSort(parseRankingSort(event.target.value))}>
                   <option value="rank">시가총액 순위순</option><option value="rank-up">순위가 많이 오른 순</option><option value="rank-down">순위가 많이 내린 순</option><option value="cap-up">시총 증가율이 큰 순</option><option value="cap-down">시총 감소율이 큰 순</option>
                 </select>
               </label>
-              <p className="mt-2 text-caption text-slate-400">현재 지역의 공개 랭킹 안에서 정렬해요. 변동은 7일 전과 비교하며, 비교 자료가 없는 단지는 마지막에 표시해요.</p>
+              <p className="mt-2 text-caption text-slate-400">{fresh ? "변동은 7일 전과 비교해요." : "기준일의 공표 순위순으로 표시해요."}</p>
             </div>
           )}
 
@@ -1808,13 +1842,18 @@ export function RankingBoardClient({
             >
               <input
                 type="text"
-                placeholder="아파트 이름·지역 검색"
+                placeholder="단지명 또는 동네 (주월 한양 등)"
                 aria-label="아파트 이름·지역 검색"
                 aria-busy={isDiscoverySearchPending}
+                ref={searchInputRef}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
+                onCompositionStart={() => setComposingSearch(true)}
+                onCompositionUpdate={() => setComposingSearch(true)}
+                onCompositionEnd={() => setComposingSearch(false)}
                 className="min-h-11 w-full rounded-lg border border-slate-700/50 bg-slate-800/30 px-3 py-2 text-sm text-slate-200 outline-none transition-all focus:border-cyan-500/50 focus:bg-slate-800/60 sm:min-h-0"
               />
+              {regionalSearchLink}
             </div>
           </div>
 
@@ -1909,7 +1948,7 @@ export function RankingBoardClient({
             }`}
           >
             <span>표시 {filteredItems.length}개</span>
-            <span>전체 {presentationBoardItems.length}개</span>
+            <span>불러온 목록 {presentationBoardItems.length}개</span>
           </div>
           </>}
         </div>
@@ -1918,22 +1957,37 @@ export function RankingBoardClient({
           className={useInternalScroll ? "min-h-0 flex-1 overflow-hidden rounded-b-2xl" : "min-h-0"}
         >
           <div
+            data-release-scroll={useInternalScroll ? "ranking:" + presentation : undefined}
             className={`min-h-0 p-2 sm:p-3 ${useInternalScroll
               ? "ranking-board-scroll h-full overflow-y-auto overscroll-contain pr-1 sm:pr-2"
               : "h-auto overflow-visible"
               }`}
           >
             {renderRegionResolutionNotice()}
-            {(isBoardLoading || boardDeliveryMeta.source === "client_pending") && presentationBoardItems.length === 0 ? (
+            {activeSearch && activeSearch.choices.length > 1 && <div role="group" aria-label="동네로 좁히기" className="mb-3 flex flex-wrap items-center gap-2">
+              <span className="text-caption text-muted">동네로 좁히기</span>
+              {activeSearch.choices.map(choice => <button key={choice.label} type="button" onClick={() => setSearchQuery(choice.query)}
+                className="min-h-11 rounded-lg border border-[var(--ko-border)] px-3 text-control text-accent">{choice.label}</button>)}
+            </div>}
+            {currentDiscoverySearchError &&
+              <div role="status" className="mb-3 flex flex-wrap items-center gap-3 px-3 text-control text-ink">
+                {currentDiscoverySearchError}
+                <button type="button" onClick={retrySearch} className="ko-text-link min-h-11">검색 다시 시도</button>
+              </div>}
+            {renderDiscoveryCandidatesSection()}
+            {boardPending && presentationBoardItems.length === 0 ? (
               <div aria-busy="true" className="flex h-32 items-center justify-center"><SearchProgress label="공개 랭킹을 불러오고 있어요" /></div>
             ) : liveBoardError && presentationBoardItems.length === 0 ? (
               <div
                 className="flex h-32 flex-col items-center justify-center gap-2 text-rose-300"
                 data-testid="ranking-board-error-state"
+                role="alert"
               >
                 <span className="text-2xl opacity-60">!</span>
-                <p className="text-sm">선택한 지역의 랭킹을 불러오지 못했어요.</p>
+                <p className="text-sm">{liveBoardError}</p>
               </div>
+            ) : composingSearch ? null : needsSecondCharacter ? (
+              <p role="status" className="px-4 py-6 text-control text-muted">단지명이나 동네를 두 글자 이상 입력해 주세요.</p>
             ) : isDiscoverySearchPending ? (
               <div aria-busy="true" className="flex h-32 items-center justify-center"><SearchProgress /></div>
             ) : filteredItems.length > 0 || otherRegionSearchItems.length > 0 ? (
@@ -1964,7 +2018,7 @@ export function RankingBoardClient({
                     }}
                   />
                 ))}
-                {isWeeklyMovementFullBoard && visibleItems.length < filteredItems.length ? <button type="button" data-testid="ranking-load-more" onClick={() => setListPage({ key: listPageKey, count: listVisibleCount + 50 })} className="min-h-12 rounded-xl border border-[var(--ko-border)] bg-surface px-4 py-3 text-control font-semibold text-accent">50개 더 보기 · {filteredItems.length - visibleItems.length}개 남음</button> : null}
+                {isWeeklyMovementFullBoard && (visibleItems.length < filteredItems.length || (windowed && boardDeliveryMeta.hasMore)) ? <button type="button" data-testid="ranking-load-more" onClick={() => setListPage({ key: listPageKey, count: listVisibleCount + 50 })} className="min-h-12 rounded-xl border border-[var(--ko-border)] bg-surface px-4 py-3 text-control font-semibold text-accent">50개 더 보기{!windowed && ` · ${filteredItems.length - visibleItems.length}개 남음`}</button> : null}
                 {otherRegionSearchItems.length > 0 ? (
                   <section aria-label="다른 지역의 공개 검색 결과" className="rounded-xl border border-[var(--ko-border)] bg-surface p-4">
                     <h3 className="text-control font-semibold text-ink">다른 지역의 공개 결과에서 찾았어요</h3>
@@ -1973,32 +2027,13 @@ export function RankingBoardClient({
                       <Link key={`${item.universeCode}:${item.complexId}`} href={`/ranking?${new URLSearchParams({ universe: item.universeCode!, complexId: item.complexId })}`}
                         className="mt-3 flex min-h-11 items-center justify-between gap-4 rounded-lg border border-[var(--ko-border)] px-4 py-3 hover:bg-[var(--ko-accent-soft)] focus-visible:outline-2 focus-visible:outline-[var(--ko-focus)]">
                         <span className="min-w-0"><strong className="block text-control text-ink">{item.name}</strong><span className="text-caption text-muted">{item.locationLabel}</span></span>
-                        <span className="shrink-0 text-right text-control font-semibold text-accent">{getUniverseLabel(item.universeCode!)} · {item.rank}위{item.snapshotDate ? <span className="block text-caption font-normal text-muted">{item.snapshotDate} 기준</span> : null}</span>
+                        <span className="shrink-0 text-right text-control font-semibold text-accent">{getUniverseLabel(item.universeCode!)} · {item.rank}위{item.snapshotDate ? <time dateTime={item.snapshotDate} className="block text-caption font-normal text-muted">{item.snapshotDate} 기준</time> : null}</span>
                       </Link>
                     ))}
                   </section>
                 ) : null}
-                {renderDiscoveryCandidatesSection()}
               </div>
-            ) : hasDiscoveryCandidates ? (
-              <div className="flex flex-col gap-3 pb-2">
-                <div className="rounded-2xl border border-slate-800 bg-black/20 px-4 py-4 text-sm leading-copy text-slate-400">
-                  <p className="font-semibold text-slate-200">
-                    현재 공개된 랭킹에서는 일치하는 단지를 찾지 못했어요.
-                  </p>
-                  <p className="mt-2">
-                    이름과 위치가 확인된 단지를 아래에 따로
-                    보여드려요. 순위·시가총액·상세 차트는 아직 제공하지
-                    않습니다.
-                  </p>
-                </div>
-                {renderDiscoveryCandidatesSection()}
-              </div>
-            ) : currentDiscoverySearchError ? (
-              <div role="status" className="flex h-32 items-center justify-center px-4 text-center text-sm text-amber-200">
-                {currentDiscoverySearchError}
-              </div>
-            ) : (
+            ) : hasDiscoveryCandidates || currentDiscoverySearchError || searchRegionWarnings.includes(SEARCH_NAME_LOOKUP_INCOMPLETE) || hasSearchRegionBlock ? null : (
               <div className="flex h-32 flex-col items-center justify-center gap-2 text-slate-500">
                 <span className="text-2xl opacity-50">
                   {filteredZeroMessage ? "⌕" : "📡"}
@@ -2009,13 +2044,15 @@ export function RankingBoardClient({
                 >
                   {filteredZeroMessage ?? emptyMessage}
                 </p>
-                {searchQuery.trim() && presentationBoardItems.length > 0 && (
-                  <p className="text-xs text-slate-600">
-                    더 넓은 공개 결과는 화면 우하단 단지·지역 검색에서 이어서 볼 수 있습니다.
-                  </p>
-                )}
               </div>
             )}
+            {searchQuery.trim().length >= RANKING_DISCOVERY_SEARCH_MIN_QUERY_LENGTH && !isDiscoverySearchPending &&
+              (boardUniverseCode !== DEFAULT_UNIVERSE_CODE || districtQueryLocal) &&
+              !filteredItems.length && !hasDiscoveryCandidates &&
+              <button type="button" className="ko-text-link min-h-11 px-3" onClick={() =>
+                boardUniverseCode === DEFAULT_UNIVERSE_CODE ? clearDistrict() : handleUniverseChange(DEFAULT_UNIVERSE_CODE)}>
+                전국에서 같은 검색어로 찾기
+              </button>}
           </div>
         </div>
       </div>
@@ -2023,6 +2060,7 @@ export function RankingBoardClient({
       <ComparisonSheet
         open={isComparisonOpen}
         items={comparisonItems}
+        publishedItems={presentationBoardItems}
         universeCode={boardUniverseCode}
         onChangeItems={changeComparisonItems}
         sharedDate={isComparisonDate(requestedComparisonDate) && parseComparisonIds(requestedComparison).length === 2 && parseComparisonIds(requestedComparison).every(id => comparisonItems.some(item => item.complexId === id)) ? requestedComparisonDate : null}

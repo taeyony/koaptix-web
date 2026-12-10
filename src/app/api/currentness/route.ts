@@ -31,7 +31,7 @@ function createCurrentnessSupabase() {
   });
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   const deployment = getKoaptixCurrentness();
 
   try {
@@ -74,7 +74,7 @@ export async function GET() {
         publication_version: identity.publication_version,
         publication_event_id: identity.publication_event_id,
         published_at: identity.published_at,
-        publicationCurrentness: currentness,
+        ...(new URL(request.url).searchParams.get("summary") === "1" ? {} : { publicationCurrentness: currentness }),
       },
       {
         headers: {

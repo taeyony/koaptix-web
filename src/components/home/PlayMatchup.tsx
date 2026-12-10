@@ -1,16 +1,20 @@
 "use client";
 
+import { regionChoices } from "../../lib/koaptix/regionChoices";
+import { INTEGRATED_DIRECTORY_SCOPE } from "../../lib/koaptix/regionComplexDirectory";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useState } from "react";
 import { HomeV2Search } from "./v2/HomeV2Search";
-import { comparisonScopeLabel, getMatchupSelectionPath } from "../../lib/koaptix/comparisonFacts";
+import { getMatchupSelectionPath } from "../../lib/koaptix/comparisonFacts";
 import { getRankingUniverseRegistry } from "../../lib/koaptix/universes";
 import { formatPublicLocation } from "../../lib/koaptix/districtIdentity";
 import type { RankingItem } from "../../lib/koaptix/types";
 
-const regions = getRankingUniverseRegistry();
+const regions = regionChoices(getRankingUniverseRegistry());
 
 export function PlayMatchup() {
+  const router=useRouter();
   const [universeCode, setUniverseCode] = useState("KOREA_ALL");
   const [selected, setSelected] = useState<[RankingItem | null, RankingItem | null]>([null, null]);
   const [error, setError] = useState<string | null>(null);
@@ -28,8 +32,8 @@ export function PlayMatchup() {
     <div className="flex flex-wrap items-center justify-between gap-3">
       <label className="flex flex-wrap items-center gap-3 text-control font-semibold text-ink">비교 지역
         <select value={universeCode} aria-label="두 단지를 비교할 지역" className="min-h-11 max-w-full rounded-lg border border-[var(--ko-border)] bg-[var(--ko-bg)] px-3 text-ink"
-          onChange={event => { setUniverseCode(event.target.value); setSelected([null, null]); setError(null); }}>
-          {regions.map(region => <option key={region.code} value={region.code}>{comparisonScopeLabel(region.code)}</option>)}
+          onChange={event => { if(event.target.value === INTEGRATED_DIRECTORY_SCOPE) {router.push("/regions/jeonnam-gwangju");return;} setUniverseCode(event.target.value); setSelected([null, null]); setError(null); }}>
+          {regions.map(region => <option key={region.code} value={region.code}>{region.label}</option>)}
         </select>
       </label>
       <span className="text-caption text-muted">1. 지역 선택 → 2. 두 단지 검색 → 3. 비교</span>

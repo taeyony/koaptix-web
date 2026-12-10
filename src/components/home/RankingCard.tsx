@@ -1,10 +1,14 @@
 "use client";
 
+import { PriceOrigin } from "./PriceOrigin";
 import { formatMarketCapKrw } from "../../lib/formatters";
 import type { RankMovement, RankingItem } from "../../lib/koaptix/types";
 import { commonRankDelta, commonRankMovement, commonRankTransition, needsMarketCapReview } from "../../lib/koaptix/weeklyRankComparison";
 import { formatPublicLocation } from "../../lib/koaptix/districtIdentity";
 import { publicComplexName } from "../../lib/koaptix/rankingPresentation";
+import { currentRankingWeek } from "../../lib/koaptix/weeklyFreshness";
+import { getWeeklyReferenceChange } from "../../lib/koaptix/weeklyReferenceChange";
+import { WeeklyReferenceChange } from "./WeeklyReferenceChange";
 
 interface RankingCardProps {
   item: RankingItem;
@@ -71,7 +75,9 @@ export function RankingCard({
   variant = "default",
   currentSnapshotDate = null,
 }: RankingCardProps) {
+  const fresh = currentRankingWeek(item.snapshotDate) && (!currentSnapshotDate || currentSnapshotDate === item.snapshotDate);
   const weeklyMeta = item as RankingItem & RankingItemWeeklyMeta;
+  const referenceWeek = fresh ? getWeeklyReferenceChange(item) : null;
 
   const hasWeeklyDelta = typeof item.rankDelta7d === "number";
   const isUp = typeof item.rankDelta7d === "number" && item.rankDelta7d > 0;
@@ -144,7 +150,7 @@ export function RankingCard({
               : "border-slate-800 bg-slate-900/50 text-slate-500";
     const previousSnapshotDate = item.historySnapshotDate ?? null;
     const weeklyCapPercent =
-      typeof item.marketCapDeltaPct7d === "number" &&
+      fresh && typeof item.marketCapDeltaPct7d === "number" &&
       Number.isFinite(item.marketCapDeltaPct7d) &&
       isExactWeeklyWindow(previousSnapshotDate, currentSnapshotDate)
         ? item.marketCapDeltaPct7d
@@ -221,6 +227,7 @@ export function RankingCard({
               <p className="mt-1 text-sm font-semibold tabular-nums text-slate-100 sm:text-base">
                 {formatMarketCapKrw(item.marketCapKrw)}
               </p>
+              {item.marketCapKrw > 0 && <PriceOrigin row={item} />}
               {weeklyCapPercent !== null ? (
                 <p
                   className={`mt-1 text-xs font-bold tabular-nums ${
@@ -236,15 +243,16 @@ export function RankingCard({
                   {formatSignedWeeklyPercent(weeklyCapPercent)}
                   {needsMarketCapReview(item) ? <span className="block font-medium text-muted">큰 시총 변동 · 계산 입력 확인 필요</span> : null}
                 </p>
-              ) : <p className="mt-1 text-caption text-muted" data-testid="ranking-cap-unverified">변화율 · 비교 자료 확인 중</p>}
+              ) : referenceWeek ? <WeeklyReferenceChange week={referenceWeek} />
+                : fresh && <p className="mt-1 text-caption text-muted" data-testid="ranking-cap-unverified">시총 변화율 · 자료 확인 중</p>}
             </div>
 
-            <div
+            {fresh ? <div
               className={`rounded-lg border px-3 py-2 ${movementTone}`}
               data-testid="ranking-weekly-rank-movement"
             >
               <p className="text-caption font-semibold uppercase tracking-label opacity-70">
-                {"weeklyRankComparison" in item ? "기록 간 순위 · 공통 단지 내" : "공표 순위 차이"}
+                {"weeklyRankComparison" in item ? "공통 단지 순위 변화" : "공표 순위 차이"}
               </p>
               <p className="mt-1 break-words text-caption font-medium tabular-nums opacity-80 sm:text-xs">
                 {movementContext}
@@ -252,7 +260,7 @@ export function RankingCard({
               <p className="mt-1 text-sm font-extrabold tabular-nums sm:text-base">
                 {movementLabel}
               </p>
-            </div>
+            </div> : <div className="rounded-lg border border-slate-800 px-3 py-2 text-caption text-muted">순위 기준일<br />{item.snapshotDate}</div>}
           </div>
 
           <p className="col-span-2 col-start-2 row-start-3 break-words text-sm text-slate-500 lg:col-span-2 lg:col-start-2 lg:row-start-2">
@@ -326,7 +334,7 @@ export function RankingCard({
             {locationText}
           </p>
 
-          {weeklyHint && (
+          {fresh && weeklyHint && (
             <p className="truncate pl-8 pt-1 text-caption text-slate-500 sm:text-caption">
               {weeklyHint}
             </p>
@@ -337,8 +345,9 @@ export function RankingCard({
           <span className="text-sm font-semibold tabular-nums text-slate-200 transition-colors group-hover:text-white sm:text-base">
             {formatMarketCapKrw(item.marketCapKrw)}
           </span>
+              {item.marketCapKrw > 0 && <PriceOrigin row={item} />}
           <span className={`mt-0.5 text-caption font-bold sm:text-xs ${momentumColor}`}>
-            {momentumText}
+            {fresh ? momentumText : ""}
           </span>
         </div>
 
@@ -361,6 +370,7 @@ export function RankingCard({
         )}
       </div>
 
+      {referenceWeek && <WeeklyReferenceChange week={referenceWeek} />}
       {item.recoveryRate52w != null && (
         <div className="mt-3 flex items-center gap-2 px-1 opacity-70 transition-opacity group-hover:opacity-100">
           <span className="text-caption uppercase tracking-label text-slate-500">1년 최고 대비</span>

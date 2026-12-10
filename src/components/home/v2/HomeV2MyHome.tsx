@@ -11,6 +11,8 @@ import type { KoaptixPublicationSelectionIdentity } from "../../../lib/koaptix/c
 import { getRankingUniverseRegistry } from "../../../lib/koaptix/universes";
 import type { PublishedRankingItem, RankingItem } from "../../../lib/koaptix/types";
 import ComparisonSheet from "../ComparisonSheet";
+import { usePublicationRefreshKey } from "../PublicationAutoRefresh";
+import { readRefreshableRanking } from "../../../lib/koaptix/publicBoardRefresh";
 
 type Props = {
   nationalBoard: MyHomeBoard | null;
@@ -18,13 +20,15 @@ type Props = {
   selectedBoard: MyHomeBoard | null;
   onRetryNational?: () => void;
 };
-type RegionState = { code: string; complexId: string; status: "ready"; board: MyHomeBoard } | { code: string; complexId: string; status: "error"; board: null };
+type RegionState = { code: string; complexId: string; status: "ready"; board: MyHomeBoard; message: string | null } | { code: string; complexId: string; status: "error"; board: null };
 
 function detailHref(item: RankingItem) {
   return `/ranking?${new URLSearchParams({ universe: item.universeCode!, complexId: item.complexId })}`;
 }
 
 export function HomeV2MyHome({ nationalBoard, nationalStatus, selectedBoard, onRetryNational }: Props) {
+  const publicationKey = usePublicationRefreshKey();
+  const acceptedPublications = useRef<Record<string, KoaptixPublicationSelectionIdentity>>({});
   const { primaryComplexId, bookmarks, bookmarkDetails, lastViewedByUniverse, isLoaded, storageUnavailable, clearPrimaryBookmark, markPrimaryViewed } = useBookmarks();
   const [regionState, setRegionState] = useState<RegionState | null>(null);
   const [retry, setRetry] = useState(0);
@@ -52,13 +56,21 @@ export function HomeV2MyHome({ nationalBoard, nationalStatus, selectedBoard, onR
     void fetch(`/api/ranking?${new URLSearchParams({ universe: regionCode, limit: "1000", comparison: "common" })}`, { cache: "no-store", signal: controller.signal })
       .then(async response => {
         if (!response.ok) throw new Error("regional_board_unavailable");
-        const board = readMyHomeBoard(await response.json(), regionCode);
-        if (active) setRegionState({ code: regionCode, complexId: primaryComplexId, status: "ready", board });
+        const payload: unknown = await response.json();
+        if (active) {
+          if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
+          const publication = readRefreshableRanking(payload, regionCode, 1000, publicationKey, acceptedPublications.current[regionCode]);
+          const board = readMyHomeBoard(payload, regionCode);
+          acceptedPublications.current[regionCode] = publication;
+          setRegionState({ code: regionCode, complexId: primaryComplexId, status: "ready", board, message: null });
+        }
       })
-      .catch(() => { if (active) setRegionState({ code: regionCode, complexId: primaryComplexId, status: "error", board: null }); })
+      .catch(() => { if (active) setRegionState(previous => previous?.status === "ready" && previous.code === regionCode && previous.complexId === primaryComplexId
+        ? { ...previous, message: "갱신 확인이 지연돼 마지막으로 확인한 지역 순위와 기준일을 유지하고 있어요." }
+        : { code: regionCode, complexId: primaryComplexId, status: "error", board: null }); })
       .finally(() => window.clearTimeout(timeout));
     return () => { active = false; window.clearTimeout(timeout); controller.abort(); };
-  }, [needsRegion, regionCode, primaryComplexId, retry]);
+  }, [needsRegion, regionCode, primaryComplexId, retry, publicationKey]);
 
   if (!isLoaded) return null;
   if (!primaryComplexId) return bookmarks.length ? <div className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--ko-border)] bg-surface p-4 text-control">
@@ -69,7 +81,7 @@ export function HomeV2MyHome({ nationalBoard, nationalStatus, selectedBoard, onR
   const matchingRegion = regionState?.complexId === primaryComplexId && regionState.code === regionCode ? regionState : null;
   const regionalBoard = reusedRegion ?? (matchingRegion?.status === "ready" ? matchingRegion.board : null);
   const regional = regionalBoard?.items.find(item => item.complexId === primaryComplexId) ?? null;
-  const regionalError = !reusedRegion && matchingRegion?.status === "error";
+  const regionalError = !reusedRegion && (matchingRegion?.status === "error" || Boolean(matchingRegion?.status === "ready" && matchingRegion.message));
   const preferredBoard = national ? nationalBoard : regional ? regionalBoard : null;
   const current = national ?? regional;
   const neighbors = preferredBoard ? findMyHomeNeighbors(preferredBoard, primaryComplexId) : null;
@@ -99,6 +111,8 @@ export function HomeV2MyHome({ nationalBoard, nationalStatus, selectedBoard, onR
     </dl>
     {publications.filter(value => !lastViewedByUniverse[value.universe_code]).map(value => <InitialPublicationView key={value.universe_code} complexId={primaryComplexId} publication={value} markViewed={markPrimaryViewed} />)}
     {national && regional && nationalBoard?.publication.snapshot_date !== regionalBoard?.publication.snapshot_date ? <p className="mt-3 text-caption text-muted">전국과 지역의 기준일이 달라요. 각 순위의 날짜를 확인해 주세요.</p> : null}
+    {nationalBoard && nationalStatus === "error" ? <p role="status" className="mt-3 text-caption text-muted">갱신 확인이 지연돼 마지막으로 확인한 전국 순위와 기준일을 유지하고 있어요.</p> : null}
+    {!reusedRegion && matchingRegion?.status === "ready" && matchingRegion.message ? <p role="status" className="mt-3 text-caption text-muted">{matchingRegion.message}</p> : null}
     {!regionCode ? <p className="mt-3 text-caption text-muted">단지의 소재 지역을 확인할 공개 정보가 부족해 지역 순위는 비워 뒀어요.</p> : null}
     {neighbors?.above || neighbors?.below ? <div className="mt-5 border-t border-[var(--ko-border)] pt-4">
       <p className="text-control font-semibold text-ink">바로 위·아래 단지는? <span className="font-normal text-muted">{national ? "전국" : region?.label} · {publication?.snapshot_date}</span></p>

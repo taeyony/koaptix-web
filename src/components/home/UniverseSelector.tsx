@@ -1,4 +1,5 @@
 "use client";
+import { useReleaseState } from "../../hooks/useReleaseState";
 
 import {
   useCallback,
@@ -13,11 +14,15 @@ import {
   type UniverseOption,
 } from "../../lib/koaptix/universes";
 
+import { regionChoices } from "../../lib/koaptix/regionChoices";
+import { SPECIAL_CITY, REGION_DIRECTORY, isRegionalBoard } from "../../lib/koaptix/jeonnamGwangju";
+
 type UniverseSelectorProps = {
   value?: string;
   options: UniverseOption[];
   onChange: (nextCode: string) => void;
   density?: "default" | "compact" | "toolbar";
+  specialCityHref?: string;
 };
 
 const RECENT_STORAGE_KEY = "koaptix_recent_universe_codes_v1";
@@ -200,20 +205,22 @@ export default function UniverseSelector({
   options,
   onChange,
   density = "default",
+  specialCityHref = REGION_DIRECTORY,
 }: UniverseSelectorProps) {
   const finderId = useId();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const selectGuardRef = useRef<{ code: string; at: number } | null>(null);
 
-  const [isOpen, setIsOpen] = useState(false);
-  const [query, setQuery] = useState("");
+  const [isOpen, setIsOpen] = useReleaseState("region:" + density + ":open", false);
+  const [query, setQuery] = useReleaseState("region:" + density + ":query", "");
   const [recentCodes, setRecentCodes] = useState<string[]>([]);
   const isCompact = density !== "default";
   const isToolbar = density === "toolbar";
 
   const sortedOptions = useMemo(() => {
-    return [...options].sort(sortUniverseOptions);
+    const labels = new globalThis.Map(regionChoices(options).map(r=>[r.code,r.label]));
+    return options.map(r=>({...r,label:labels.get(r.code) ?? r.label})).sort(sortUniverseOptions);
   }, [options]);
 
   const availableCodes = useMemo(
@@ -494,6 +501,12 @@ export default function UniverseSelector({
   const currentKindLabel = currentValueUnavailable
     ? "unavailable"
     : getUniverseKindLabel(currentDisplayCode || null);
+  function macroEntry(option: UniverseOption, variant: "macro" | "recent") {
+    if (!isRegionalBoard(option.code)) return renderChip(option, variant);
+    if (option.code === "JEONNAM_ALL" && macroOptions.some(item => item.code === "GWANGJU_ALL")) return null;
+    return <a key="special-city" href={specialCityHref} className="inline-flex min-h-10 shrink-0 items-center rounded-xl border border-slate-700 bg-slate-900/70 px-3 text-sm font-semibold text-slate-200 hover:text-white">{SPECIAL_CITY}</a>;
+  }
+
   const finderScopeLabel = query.trim()
     ? "전체 지역 검색"
     : `${currentRegionLabel} 시군구`;
@@ -517,7 +530,7 @@ export default function UniverseSelector({
             : "flex max-w-full flex-wrap items-center gap-2"
         }
       >
-        {macroOptions.map((option) => renderChip(option, "macro"))}
+        {macroOptions.map((option) => macroEntry(option, "macro"))}
 
         {!isCompact && (
           <button
@@ -655,6 +668,9 @@ export default function UniverseSelector({
               <span>{sortedOptions.length}개 지역에서 검색</span>
             </div>
 
+            {query.trim() && [SPECIAL_CITY, "광주특별시", "전남", "광주광역시", "전라남도"].some(name => name.includes(query.trim())) && (
+              <a href={specialCityHref} className="ko-text-link inline-flex min-h-10 items-center">{SPECIAL_CITY}</a>
+            )}
             {!query && allRecentOptions.length > 0 && (
               <div className="mb-4">
                 <p className="mb-2 text-caption font-semibold uppercase tracking-label text-slate-500">
@@ -674,7 +690,7 @@ export default function UniverseSelector({
                   주요 광역시 · 도
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  {macroOptions.map((option) => renderChip(option, "recent"))}
+                  {macroOptions.map((option) => macroEntry(option, "recent"))}
                 </div>
               </div>
             )}

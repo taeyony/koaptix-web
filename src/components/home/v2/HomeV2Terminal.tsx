@@ -2,118 +2,57 @@ import { Suspense } from "react";
 import Link from "next/link";
 
 import type { HomeIndexChartPayload } from "../../../lib/koaptix/queries";
-import { LAUNCH_COPY } from "../BetaDisclosure";
-import FormulaExplainer from "../FormulaExplainer";
+import { FeaturedInsight, HomeEditorialInsights } from "../v3/HomeEditorial";
+import { HomeMarketFooter } from "../v3/HomeMarketFrame";
+import "../v3/home.css";
+import "../../insights/cards.css";
+import { InsightEvents } from "../../insights/InsightEvents";
 import { HomeV2MarketOverview } from "./HomeV2MarketOverview";
 import { HomeV2LiveBoard } from "./HomeV2LiveBoard";
 import { HomeV2Search } from "./HomeV2Search";
-import { HomeV2Navigation } from "./HomeV2Navigation";
 
 type HomeV2TerminalProps = {
   index: HomeIndexChartPayload;
-  totalMarketCapLabel: string | null;
-  currentnessDate: string | null;
-  aggregateComplexCount: number | null;
-  dataAvailable: boolean;
   universeCode: string;
   universeLabel: string;
   universeUnavailable: boolean;
 };
 
-function Skyline() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 1440 420"
-      preserveAspectRatio="none"
-      className="pointer-events-none absolute inset-x-0 bottom-0 h-[76%] w-full opacity-[0.055]"
-    >
-      <path
-        d="M0 370h78v-66h35v-84h44v150h58V184h30v-58h32v244h72V252h44v118h51V212h38v-83h42v241h75V167h49v203h58V235h30v-69h36v204h82V283h47v87h62V192h53v178h64V242h46v128h74"
-        fill="none"
-        stroke="var(--ko-ink)"
-        strokeWidth="2"
-        vectorEffect="non-scaling-stroke"
-      />
-    </svg>
-  );
-}
-
 export function HomeV2Terminal({
   index,
-  totalMarketCapLabel,
-  currentnessDate,
-  aggregateComplexCount,
-  dataAvailable,
   universeCode,
   universeLabel,
   universeUnavailable,
 }: HomeV2TerminalProps) {
-  const hasAggregateScope = Boolean(currentnessDate && aggregateComplexCount && Number.isSafeInteger(aggregateComplexCount) && aggregateComplexCount > 0);
-  const scopeSummary = hasAggregateScope
-    ? `이 합계는 ${currentnessDate} 기준, 전국에서 별도로 집계한 ${aggregateComplexCount!.toLocaleString("ko-KR")}개 단지의 추정 가치를 더한 참고 값이에요. 아래 랭킹·지도에 나온 단지의 합계와는 다릅니다.`
-    : "합계의 기준 날짜와 포함된 단지를 확인하지 못했어요. 랭킹과 지도는 각 영역에 적힌 날짜와 범위를 확인해 주세요.";
   return (
-    <main className="home-v2 min-h-screen bg-[var(--ko-bg)] text-ink antialiased" data-universe-code={universeCode} data-universe-unavailable={universeUnavailable ? "true" : "false"}>
-      <a href="#koaptix-500" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-surface focus:p-3 focus:text-ink">랭킹으로 바로가기</a>
-      <HomeV2Navigation universeCode={universeCode} />
-      <header className="relative z-20 isolate border-b border-[var(--ko-border)] px-5 pt-5 sm:px-8 lg:px-12">
-        <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-          <Skyline />
-        </div>
-        <div className="relative z-10 mx-auto flex max-w-home flex-col">
-          <div className="py-4 sm:py-6">
-            <p className="text-caption font-semibold uppercase tracking-label text-muted sm:text-caption">
-              우리 아파트의 가치를 한눈에
-            </p>
-            <div className="mt-2 flex flex-wrap items-end gap-x-7 gap-y-2">
-              <h1 className="text-[length:var(--ko-size-heading)] font-semibold leading-heading tracking-heading text-ink">
-                아파트 시가총액 랭킹
-              </h1>
-              <div className="pb-1 text-caption leading-copy tracking-label text-muted">
-                <p>{universeLabel} · 공개 테스트 중</p>
-              </div>
-            </div>
-            <p className="mt-3 ko-copy max-w-copy text-sm leading-copy text-muted">단지 전체의 추정 가치를 기준으로, 우리 아파트 순위와 이번 주 변화를 확인해 보세요.</p>
-            <HomeV2Search key={universeCode} universeCode={universeCode} />
-            <Link href="/play" prefetch={false} data-testid="home-play-entry" className="ko-text-link mt-3 inline-flex min-h-10 items-center text-caption font-semibold">처음이라면? 전국 TOP 5부터 둘러보기 ↗</Link>
-            <div className="mt-6 flex flex-wrap items-baseline gap-x-5 gap-y-2">
-              <p className="text-caption font-semibold text-muted">전국 집계 단지의 추정 가치 합계</p>
-              <p className="break-words font-mono tabular-nums text-4xl font-medium tracking-number text-ink">
-                {hasAggregateScope ? totalMarketCapLabel ?? "—" : "—"}
-              </p>
-            </div>
-            <p className="mt-2 text-caption leading-copy text-muted" data-testid="aggregate-scope">{hasAggregateScope ? `${currentnessDate} 기준 · ${aggregateComplexCount!.toLocaleString("ko-KR")}개 별도 집계 · 아래 랭킹과 대상 다름` : scopeSummary}</p>
-            <div className="mt-5 flex flex-wrap items-center gap-4">
-              <FormulaExplainer title="합계와 순위, 어떻게 계산하나요?" triggerLabel="계산 방법 보기" className="text-ink" scopeSummary={scopeSummary} />
-              <span className="text-caption font-semibold text-muted">추정값 · 공개 테스트 중</span>
-            </div>
-          </div>
+    <main className="home-v2 home-v3 min-h-screen antialiased" data-universe-code={universeCode} data-universe-unavailable={universeUnavailable ? "true" : "false"}>
+      <InsightEvents />
+      <a href="#koaptix-500" className="v3-skip">랭킹으로 바로가기</a>
 
+      <header className="v3-hero">
+        <div id="home-search" tabIndex={-1} className="v3-shell v3-hero-search">
+          <p className="v3-hero-scope">아파트 시가총액 랭킹 <span>{universeLabel}</span></p>
+          <h1>우리 아파트 <em>실거래가와 순위</em></h1>
+          <p className="v3-hero-copy">한 채의 매매 기록을 찾아보세요. 단지 전체 가치는 실거래가와 세대수로 추정해요.</p>
+          <HomeV2Search key={universeCode} universeCode={universeCode} presentation="landing" />
+          <Link href="/play#play-top-title" prefetch={false} data-testid="home-play-entry" className="v3-hero-play">
+            전국 TOP 5 둘러보기 <span aria-hidden="true">↗</span>
+          </Link>
         </div>
       </header>
 
-      <div className="mx-auto max-w-home px-5 sm:px-8 lg:px-12">
-        {!dataAvailable ? (
-          <div className="border-b border-[var(--ko-border)] py-3 text-center text-caption text-muted">
-            합계와 지수를 불러오지 못했어요. 공개된 랭킹과 지역별 지도는 아래에서 확인해 주세요.
-          </div>
-        ) : null}
-        <div className="grid grid-cols-1 lg:grid-cols-[40fr_38fr_22fr]">
-          <Suspense fallback={<p className="py-7 text-xs text-muted">랭킹 준비 중</p>}>
-            <HomeV2LiveBoard key={universeCode} universeCode={universeCode} universeLabel={universeLabel} universeUnavailable={universeUnavailable} />
-          </Suspense>
-          <HomeV2MarketOverview key={universeCode} index={index} universeCode={universeCode} universeLabel={universeLabel} universeUnavailable={universeUnavailable} />
-        </div>
+      <div className="v3-shell v3-market-grid">
+        <Suspense fallback={<p role="status" className="py-7 text-xs text-muted">랭킹 준비 중</p>}>
+          <HomeV2LiveBoard key={universeCode} universeCode={universeCode} universeLabel={universeLabel} universeUnavailable={universeUnavailable}>
+            <div className="oy-home-feature"><FeaturedInsight /></div>
+            <HomeV2MarketOverview key={universeCode} index={index} universeCode={universeCode} universeLabel={universeLabel} universeUnavailable={universeUnavailable}>
+              <HomeEditorialInsights />
+            </HomeV2MarketOverview>
+          </HomeV2LiveBoard>
+        </Suspense>
       </div>
 
-      <footer className="border-t border-[var(--ko-border)] px-5 py-6 sm:px-8 lg:px-12">
-        <div className="mx-auto flex max-w-home flex-col justify-between gap-3 text-caption uppercase tracking-label text-muted sm:flex-row">
-          <span>KOAPTIX / 우리 아파트 순위 찾기</span>
-          <span>{LAUNCH_COPY.representativeMetric}</span>
-          <p className="max-w-copy normal-case leading-copy">{LAUNCH_COPY.compactBeta} 합계는 포함 단지 전체의 추정 가치이며, 대한민국 전체 주택 총액이나 집 한 채의 가격이 아닙니다.</p>
-        </div>
-      </footer>
+      <HomeMarketFooter />
     </main>
   );
 }

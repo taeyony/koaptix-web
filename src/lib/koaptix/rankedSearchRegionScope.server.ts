@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { districtMatchesSearchScope, searchDistrictKey } from "./regionAliasLegacyCompatibility";
 
 import type {
   EffectiveRegionScope,
@@ -450,11 +451,11 @@ export function rankedSearchSggMatchesScope(
   if (!sggCode) return false;
 
   if (scope.regionLevel === "sigungu") {
-    return /^\d{5}$/.test(scopeCode) && sggCode === scopeCode;
+    return /^\d{5}$/.test(scopeCode) && districtMatchesSearchScope(sggCode, scopeCode);
   }
 
   if (scope.regionLevel === "sido") {
-    return /^\d{2}$/.test(scopeCode) && sggCode.startsWith(scopeCode);
+    return /^\d{2}$/.test(scopeCode) && districtMatchesSearchScope(sggCode, scopeCode);
   }
 
   return false;
@@ -533,7 +534,7 @@ export async function filterRankedSearchCandidatesByRegionScope(
     const complexId = normalizeDecimalId(row.complex_id);
     const sggCode = normalizeMapSggCode(row);
     if (!complexId || !requestedIds.has(complexId) || !sggCode) continue;
-    addToSetMap(mapCodesByComplexId, complexId, sggCode);
+    addToSetMap(mapCodesByComplexId, complexId, searchDistrictKey(sggCode));
   }
 
   const regionIdsByComplexId = new Map<string, Set<string>>();
@@ -571,7 +572,7 @@ export async function filterRankedSearchCandidatesByRegionScope(
       const regionId = normalizeDecimalId(row.region_id);
       const regionCode = normalizeSggCode(row.region_code);
       if (!regionId || !regionIds.has(regionId) || !regionCode) continue;
-      addToSetMap(regionCodesByRegionId, regionId, regionCode);
+      addToSetMap(regionCodesByRegionId, regionId, searchDistrictKey(regionCode));
     }
   }
 

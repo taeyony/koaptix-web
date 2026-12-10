@@ -135,6 +135,26 @@ function shortSido(code: CanonicalSidoIdentity | null): string {
   return SIDO_ALIAS_ENTRIES.find(([label, sido]) => sido === code && label.length === 2)?.[0] ?? "";
 }
 
+export function districtSidoLabel(code: string) {
+  return shortSido(resolveSidoFromUniverseCode("SGG_" + code));
+}
+
+/** Only derive a short form from an actual administrative name. */
+export function placeStem(word: string) {
+  return /^([가-힣][가-힣0-9·]+)[읍면동리시군구]$/.exec(word)?.[1];
+}
+
+export function matchesPublishedNameAndPlace(item: RankingItem, query: string) {
+  const words = normalizeAdministrativeLabel(query).toLowerCase().split(" ");
+  if (words.length < 2 || words.length > 8) return false;
+  const placeWords = formatPublicLocation(item).split(" ");
+  const remaining = words.filter(word => !placeWords.some(place => place === word || placeStem(place) === word));
+  if (!remaining.length || remaining.length === words.length) return false;
+  const name = item.name.normalize("NFC").toLowerCase().replace(/\s+/g, "");
+  const parts = remaining.join(" ").replace(/아파트$/, "").trim().split(/\s+/);
+  return Boolean(parts[0]) && parts.every(word => name.includes(word));
+}
+
 /** Parse administrative words, never a lot number as a dong. Sejong has no gu. */
 export function parsePublicAddress(value: unknown) {
   const tokens = normalizeAdministrativeLabel(value).replace(/^대한민국\s+/, "").split(" ");
@@ -158,7 +178,7 @@ export function formatPublicLocation(item: Pick<RankingItem, "sigunguName" | "le
   return [...new Set([city, district, dong].filter(Boolean))].join(" ") || "위치 정보 확인 중";
 }
 
-function resolveCanonicalSidoLabel(
+export function resolveCanonicalSidoLabel(
   value: unknown,
 ): CanonicalSidoIdentity | null {
   const normalized = normalizeAdministrativeLabel(value);

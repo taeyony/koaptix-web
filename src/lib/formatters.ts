@@ -46,25 +46,20 @@ export function formatKrw(value: string | number | null | undefined): string {
   return `${Math.round(num).toLocaleString("ko-KR")}원`;
 }
 
+const wonUnitFormats = [0, 1, 2].map(
+  (maximumFractionDigits) => new Intl.NumberFormat("ko-KR", { maximumFractionDigits }),
+);
+
 export function formatKrwCompact(value: string | number | null | undefined): string {
   const num = toNumber(value);
   if (num === null) return "-";
+  const magnitude = Math.abs(num);
+  if (magnitude < 100_000_000) return formatKrw(num);
 
-  if (num >= 1_000_000_000_000) {
-    return `${(num / 1_000_000_000_000).toLocaleString("ko-KR", {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    })}조원`;
-  }
-
-  if (num >= 100_000_000) {
-    return `${(num / 100_000_000).toLocaleString("ko-KR", {
-      minimumFractionDigits: 1,
-      maximumFractionDigits: 1,
-    })}억원`;
-  }
-
-  return formatKrw(num);
+  const inTrillions = magnitude >= 1_000_000_000_000;
+  const amount = num / (inTrillions ? 1_000_000_000_000 : 100_000_000);
+  const digits = inTrillions ? 2 : Math.abs(amount) >= 100 ? 0 : 1;
+  return wonUnitFormats[digits].format(amount) + (inTrillions ? "조 원" : "억 원");
 }
 
 export function formatMarketCapTrillion(value: string | number | null | undefined): string {
@@ -78,26 +73,7 @@ export function formatMarketCapTrillion(value: string | number | null | undefine
 
 export function formatMarketCapKrw(value: string | number | null | undefined): string {
   const num = toNumber(value);
-  if (num === null || num <= 0) return "-";
-
-  if (num >= 1_000_000_000_000) {
-    return `${(num / 1_000_000_000_000).toLocaleString("ko-KR", {
-      maximumFractionDigits: 2,
-    })}조`;
-  }
-
-  if (num >= 100_000_000) {
-    return `${Math.round(num / 100_000_000).toLocaleString("ko-KR")}억`;
-  }
-
-  if (num >= 10_000_000) {
-    return `${(num / 100_000_000).toLocaleString("ko-KR", {
-      minimumFractionDigits: 1,
-      maximumFractionDigits: 1,
-    })}억`;
-  }
-
-  return `${Math.round(num).toLocaleString("ko-KR")}원`;
+  return num !== null && num > 0 ? formatKrwCompact(num) : "-";
 }
 
 export function formatRatio(value: string | number | null | undefined): string {

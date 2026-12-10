@@ -40,6 +40,7 @@ export type RegionAliasSourceProvenance =
   | "TRACKED_LEGACY_COMPATIBILITY";
 
 export type CanonicalRegionInput = {
+  sourceRegionId?: string;
   regionCode: string;
   regionLevel: RegionAliasLevel;
   fullNameKo: string;

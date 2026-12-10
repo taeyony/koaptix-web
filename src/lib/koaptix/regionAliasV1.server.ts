@@ -72,6 +72,7 @@ function toCanonicalRows(rows: readonly RegionDimRow[]) {
     }
     if (parentId && !parent) throw new Error("REGION_ALIAS_SOURCE_ORPHAN_PARENT");
     return {
+      sourceRegionId: String(row.region_id).trim(),
       regionCode,
       regionLevel,
       fullNameKo,

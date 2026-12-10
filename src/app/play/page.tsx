@@ -1,3 +1,4 @@
+import { regionChoices } from "../../lib/koaptix/regionChoices";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -103,9 +104,9 @@ async function PlayRankingPreview() {
 }
 
 export default function PlayPage() {
-  const regions = getRankingUniverseRegistry().filter((region) =>
+  const regions = regionChoices(getRankingUniverseRegistry().filter((region) =>
     region.scope === "MACRO" && region.code !== "KOREA_ALL",
-  );
+  ));
 
   return (
     <main className={styles.page} data-testid="ranking-play-page">
@@ -152,15 +153,13 @@ export default function PlayPage() {
         <section className={styles.section} aria-labelledby="play-region-title">
           <div className={styles.sectionHeading}>
             <div>
-              <p className={styles.kicker}>지역별 순위 찾기</p>
-              <h2 id="play-region-title" className={styles.sectionTitle}>우리 동네 대장은, 정말 그 아파트?</h2>
-              <p className={styles.scopeNote}>전국 {regions.length}개 시도에서 찾아보세요. 지역마다 기준일이 다를 수 있으며, 각 랭킹에 적용 날짜를 표시해요.</p>
+              <h2 id="play-region-title" className={styles.sectionTitle}>우리 동네 아파트 찾기</h2>
+              <p className={styles.scopeNote}>지역을 고르면 순위에 없는 단지도 함께 볼 수 있어요.</p>
             </div>
           </div>
-          <nav className={styles.regions} aria-label="지역별 공개 랭킹">
-            {regions.map((region, index) => (
-              <Link key={region.code} href={`/ranking?universe=${region.code}`} className={styles.regionLink} prefetch={false}>
-                <span className={styles.regionIndex} aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
+          <nav className={styles.regions} aria-label="지역별 전체 단지">
+            {regions.map(region => (
+              <Link key={region.code} href={`/regions/complexes?universe=${encodeURIComponent(region.code)}`} className={styles.regionLink} prefetch={false}>
                 <strong>{region.label.replace(/ 전체$/, "")}</strong><span aria-hidden="true">↗</span>
               </Link>
             ))}

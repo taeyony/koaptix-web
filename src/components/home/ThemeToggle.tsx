@@ -7,8 +7,8 @@ type ThemeMode = "night" | "day";
 const STORAGE_KEY = "koaptix-theme-mode";
 
 const MODES: Array<{ value: ThemeMode; label: string }> = [
-  { value: "night", label: "야간" },
-  { value: "day", label: "주간" },
+  { value: "night", label: "어둡게" },
+  { value: "day", label: "밝게" },
 ];
 
 function readStoredTheme(): ThemeMode {

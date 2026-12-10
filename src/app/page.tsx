@@ -16,16 +16,13 @@ import {
   KOAPTIX_PUBLIC_SERVICE_BASE_VALUE,
 } from "../types/koaptix";
 import {
-  getHomeKpi,
   getIndexChartPayload,
-  toNullableNumber,
   type HomeIndexChartPayload,
 } from "../lib/koaptix/queries";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-let lastGoodHomeKpi: Awaited<ReturnType<typeof getHomeKpi>> = null;
 const lastGoodIndexChartPayloadByUniverse = new Map<string, HomeIndexChartPayload>();
 
 type SearchParamValue = string | string[] | undefined;
@@ -142,25 +139,9 @@ export default async function Home({
     universeLabel,
   );
 
-  const [rawKpi, indexChartPayload] = await Promise.all([
-    withTimeoutFallback(
-      getHomeKpi()
-        .then((data) => {
-          if (data) {
-            lastGoodHomeKpi = data;
-          }
-          return data;
-        })
-        .catch((error) => {
-          console.warn("[HOME] getHomeKpi failed:", error);
-          return lastGoodHomeKpi;
-        }),
-      2500,
-      lastGoodHomeKpi,
-    ),
-    universeUnavailable
-      ? Promise.resolve(chartFallback)
-      : withTimeoutFallback(
+  const indexChartPayload = universeUnavailable
+      ? chartFallback
+      : await withTimeoutFallback(
           getIndexChartPayload(universeCode, 24)
             .then((payload) => {
               // Cache only exact-scope payloads for the same requested universe.
@@ -184,20 +165,11 @@ export default async function Home({
             }),
           4500,
           chartFallback,
-        ),
-  ]);
-
-  const kpiDate = typeof rawKpi?.snapshot_date === "string"
-    ? rawKpi.snapshot_date.match(/^\d{4}-\d{2}-\d{2}/)?.[0] ?? null
-    : null;
+        );
 
   return (
     <HomeV2Terminal
       index={indexChartPayload}
-      totalMarketCapLabel={rawKpi?.total_market_cap_krw_string ?? null}
-      currentnessDate={kpiDate}
-      aggregateComplexCount={toNullableNumber(rawKpi?.listed_complex_count)}
-      dataAvailable={indexChartPayload.rows.length > 0 || Boolean(rawKpi)}
       universeCode={universeCode}
       universeLabel={universeLabel}
       universeUnavailable={universeUnavailable}

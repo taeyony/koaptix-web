@@ -1,13 +1,17 @@
 import { cache } from "react";
 import { getLatestRankBoard } from "./queries";
-import { resolveUniverseRequest } from "./universes";
+import { getUniverseLabel, resolveUniverseRequest } from "./universes";
+import { resolveSidoFromUniverseCode } from "./districtIdentity";
 import type { DbLatestRankBoardWeeklyRow } from "./types";
-import { comparisonScopeLabel, getComparisonFacts } from "./comparisonFacts";
+import { getComparisonFacts } from "./comparisonFacts";
 
 export const PUBLIC_SITE_ORIGIN = "https://www.koaptix.com";
 
 export function publicRegionLabel(code: string) {
-  return comparisonScopeLabel(code);
+  const label = getUniverseLabel(code);
+  const sido = resolveSidoFromUniverseCode(code);
+  return code.startsWith("SGG_") && sido
+    ? `${getUniverseLabel(sido).replace(/\s*전체$/, "")} ${label}` : label;
 }
 
 export function isPublicPageRow(row: DbLatestRankBoardWeeklyRow) {
@@ -25,14 +29,26 @@ export const getPublicPageBoard = cache(async (code: string, limit: number) => {
   catch { return []; }
 });
 
-export const getPublicPageComplex = cache(async (id: string, code: string) => {
+export type PublicComplexResult =
+  | { status: "ready"; row: DbLatestRankBoardWeeklyRow }
+  | { status: "not_found" | "unavailable" | "unsupported"; row: null };
+
+export const getPublicPageComplexResult = cache(async (id: string, code: string): Promise<PublicComplexResult> => {
   const scope = resolveUniverseRequest(code, { capability: "ranking" });
-  if (scope.universeUnavailable || !/^[1-9]\d*$/.test(id)) return null;
+  if (scope.universeUnavailable) return { status: "unsupported", row: null };
+  if (!/^[1-9]\d*$/.test(id)) return { status: "not_found", row: null };
   try {
     const [row] = await getLatestRankBoard(scope.requestedUniverseCode, 1, { complexId: id }, { timeoutMs: 4000 });
-    return row && isPublicPageRow(row) ? row : null;
-  } catch { return null; }
+    if (!row) return { status: "not_found", row: null };
+    if (!isPublicPageRow(row) || String(row.complex_id) !== id || row.universe_code !== scope.requestedUniverseCode) {
+      return { status: "unavailable", row: null };
+    }
+    return { status: "ready", row };
+  } catch { return { status: "unavailable", row: null }; }
 });
+
+export const getPublicPageComplex = cache(async (id: string, code: string) =>
+  (await getPublicPageComplexResult(id, code)).row);
 
 export const getPublicPageComparison = cache(async (leftId: string, rightId: string, code: string) => {
   if (leftId === rightId || !/^[1-9]\d*$/.test(leftId) || !/^[1-9]\d*$/.test(rightId)) return null;

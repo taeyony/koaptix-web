@@ -1,6 +1,12 @@
 "use client";
+import { currentRankingWeek } from "../../lib/koaptix/weeklyFreshness";
+import { type MapPeak } from "../../lib/koaptix/priceProvenance";
+import { MapPeakPrice } from "./PriceOrigin";
+import { useReleaseState } from "../../hooks/useReleaseState";
 
+import { ComplexFactsLink } from "./ComplexFactsLink";
 import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePublicationRefreshKey } from "./PublicationAutoRefresh";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { getMapGeocodeQueries, groupMapProvinces, mapChangeLabel, spreadMapLabels, summarizePublishedMap } from "../../lib/koaptix/mapPresentation";
@@ -46,6 +52,7 @@ type DistrictAggregate = {
   primaryRank?: number | null;
 
   peakComplexMarketCap?: number;
+  peakPrice?: MapPeak | null;
   peakComplexName?: string | null;
 };
 
@@ -283,7 +290,9 @@ function buildRepresentativeComplexItem(
   if (!complexId || !name) return null;
 
   const rank = district.primaryRank ?? 0;
-  const marketCapKrw = district.peakComplexMarketCap ?? 0;
+  const peak = district.peakPrice;
+  if (peak && peak.id !== complexId) return null;
+  const marketCapKrw = peak?.amount ?? district.peakComplexMarketCap ?? 0;
 
   return {
     complexId,
@@ -296,6 +305,8 @@ function buildRepresentativeComplexItem(
     legalDongName: "",
     legal_dong_name: "",
     marketCapKrw,
+    priceLabels: peak?.priceLabels ?? null,
+    valuationSource: peak?.valuationSource ?? null,
     market_cap_krw: marketCapKrw,
     marketCapTrillionKrw: marketCapKrw ? marketCapKrw / 1_000_000_000_000 : null,
     market_cap_trillion_krw: marketCapKrw
@@ -426,6 +437,7 @@ function buildFallbackAggregate(items: RankingItem[]): DistrictAggregate[] {
       if ((existing.peakComplexMarketCap ?? 0) < marketCap) {
         existing.peakComplexMarketCap = marketCap;
         existing.peakComplexName = item.name;
+        existing.peakPrice = { id: item.complexId, name: item.name, amount: marketCap, rank: rankAll, priceLabels: item.priceLabels, valuationSource: item.valuationSource };
       }
 
       if (
@@ -458,6 +470,7 @@ function buildFallbackAggregate(items: RankingItem[]): DistrictAggregate[] {
       primaryRank: rankAll,
       peakComplexMarketCap: marketCap,
       peakComplexName: item.name,
+      peakPrice: { id: item.complexId, name: item.name, amount: marketCap, rank: rankAll, priceLabels: item.priceLabels, valuationSource: item.valuationSource },
     });
   });
 
@@ -602,6 +615,7 @@ function buildUnavailableMapDeliveryState(
  * Home tactical radar.
  */
 export function NeonMap({ items, toolbar }: { items: RankingItem[]; toolbar?: ReactNode }) {
+  const publicationKey = usePublicationRefreshKey();
   const searchParams = useSearchParams();
   const currentDistrict = searchParams?.get("district");
   const universeResolution = resolveUniverseRequest(
@@ -625,14 +639,12 @@ export function NeonMap({ items, toolbar }: { items: RankingItem[]; toolbar?: Re
   }, [currentUniverseCode]);
 
   const [rangeMinTrillion, setRangeMinTrillion] = useState(0);
-  const [mapSearchQuery, setMapSearchQuery] = useState("");
+  const [mapSearchQuery, setMapSearchQuery] = useReleaseState("map:query", "");
   const [isMapSearchOpen, setIsMapSearchOpen] = useState(false);
   const [mapSearchRemoteItems, setMapSearchRemoteItems] = useState<RankingItem[]>([]);
   const [mapSearchDiscoveryCandidates, setMapSearchDiscoveryCandidates] = useState<
     DiscoveryCandidate[]
   >([]);
-  const [selectedMapDiscoveryCandidate, setSelectedMapDiscoveryCandidate] =
-    useState<DiscoveryCandidate | null>(null);
   const [mapSearchRegionResolution, setMapSearchRegionResolution] =
     useState<RegionResolutionResult | null>(null);
   const [mapSearchClarificationChoices, setMapSearchClarificationChoices] =
@@ -705,7 +717,6 @@ export function NeonMap({ items, toolbar }: { items: RankingItem[]; toolbar?: Re
         setMapSearchError(null);
         setMapSearchRemoteItems([]);
         setMapSearchDiscoveryCandidates([]);
-        setSelectedMapDiscoveryCandidate(null);
         setMapSearchRegionResolution(null);
         setMapSearchClarificationChoices([]);
         setMapSearchRegionWarnings([]);
@@ -730,7 +741,6 @@ export function NeonMap({ items, toolbar }: { items: RankingItem[]; toolbar?: Re
         setMapSearchClarificationChoices(cached.clarificationChoices);
         setMapSearchRegionWarnings(cached.warnings);
         setMapSearchResultUniverseCode(effectiveUniverseCode);
-        setSelectedMapDiscoveryCandidate(null);
         setIsMapSearchRemotePending(false);
       }, 0);
 
@@ -768,7 +778,6 @@ export function NeonMap({ items, toolbar }: { items: RankingItem[]; toolbar?: Re
         setMapSearchClarificationChoices(remotePayload.clarificationChoices);
         setMapSearchRegionWarnings(remotePayload.warnings);
         setMapSearchResultUniverseCode(effectiveUniverseCode);
-        setSelectedMapDiscoveryCandidate(null);
       } catch (searchError) {
         if (cancelled || (!timedOut && controller.signal.aborted)) return;
         setMapSearchError(timedOut ? "검색 응답이 지연됐어요. 전체 랭킹에서도 찾아볼 수 있어요." : "검색 결과를 불러오지 못했어요. 전체 랭킹에서도 찾아볼 수 있어요.");
@@ -784,7 +793,6 @@ export function NeonMap({ items, toolbar }: { items: RankingItem[]; toolbar?: Re
         });
         setMapSearchRemoteItems([]);
         setMapSearchDiscoveryCandidates([]);
-        setSelectedMapDiscoveryCandidate(null);
         setMapSearchRegionResolution(null);
         setMapSearchClarificationChoices([]);
         setMapSearchRegionWarnings([]);
@@ -808,6 +816,7 @@ export function NeonMap({ items, toolbar }: { items: RankingItem[]; toolbar?: Re
     isMapSearchOpen,
     mapSearchQuery,
     universeBoundaryUnavailable,
+    publicationKey,
   ]);
 
   const [loading, error] = useKakaoLoader({
@@ -821,7 +830,7 @@ export function NeonMap({ items, toolbar }: { items: RankingItem[]; toolbar?: Re
     level: number;
   }>({
     center: DEFAULT_KOREA_CENTER,
-    level: 13,
+    level: 12,
   });
   const [mapInstance, setMapInstance] = useState<kakao.maps.Map | null>(null);
   const [mapZoom, setMapZoom] = useState(13);
@@ -844,7 +853,7 @@ export function NeonMap({ items, toolbar }: { items: RankingItem[]; toolbar?: Re
       const center = mapInstance.getCenter();
       mapInstance.relayout();
       if (currentUniverseCode === DEFAULT_UNIVERSE_CODE && !currentDistrict && !mapTouched.current) {
-        mapInstance.setBounds(new kakao.maps.LatLngBounds(new kakao.maps.LatLng(33.0, 125.7), new kakao.maps.LatLng(38.7, 130.0)), 24, 24, 24, 24);
+        mapInstance.setBounds(new kakao.maps.LatLngBounds(new kakao.maps.LatLng(33.10, 126.05), new kakao.maps.LatLng(38.62, 129.64)), 8, 8, 8, 8);
       } else mapInstance.setCenter(center);
     };
 
@@ -1006,6 +1015,7 @@ export function NeonMap({ items, toolbar }: { items: RankingItem[]; toolbar?: Re
     currentUniverseCode,
     effectiveUniverseCode,
     universeBoundaryUnavailable,
+    publicationKey,
   ]);
 
   useEffect(() => {
@@ -1162,7 +1172,7 @@ export function NeonMap({ items, toolbar }: { items: RankingItem[]; toolbar?: Re
     if (currentUniverseCode === DEFAULT_UNIVERSE_CODE || mapTouched.current) return;
     setMapView({
       center: currentUniverseCode === DEFAULT_UNIVERSE_CODE ? DEFAULT_KOREA_CENTER : universeAnchorCenter,
-      level: currentUniverseCode === DEFAULT_UNIVERSE_CODE ? 13 : currentUniverseCode.startsWith("SGG_") ? 7 : /GYEONG|GANGWON|CHUNG|JEON/.test(currentUniverseCode) ? 10 : 8,
+      level: currentUniverseCode === DEFAULT_UNIVERSE_CODE ? 12 : currentUniverseCode.startsWith("SGG_") ? 7 : /GYEONG|GANGWON|CHUNG|JEON/.test(currentUniverseCode) ? 10 : 8,
     });
   }, [
     currentUniverseCode,
@@ -1172,9 +1182,10 @@ export function NeonMap({ items, toolbar }: { items: RankingItem[]; toolbar?: Re
   ]);
 
   const nationalView = currentUniverseCode === DEFAULT_UNIVERSE_CODE && mapZoom >= 12;
+  const unifiedNationalMap = nationalView && mapStateMatchesCurrentUniverse && (mapDelivery.snapshotDate ?? "") >= "2026-07-01";
   const displayGroups = useMemo(() => {
     if (!nationalView) return baseMapData;
-    return groupMapProvinces(mapItems).flatMap(group => {
+    return groupMapProvinces(mapItems, unifiedNationalMap).flatMap(group => {
       const names = new Set(group.members.map(row => row.name));
       const located = baseMapData.filter(row => names.has(row.name));
       if (!located.length) return [];
@@ -1183,7 +1194,7 @@ export function NeonMap({ items, toolbar }: { items: RankingItem[]; toolbar?: Re
         lng: located.reduce((sum, row) => sum + row.coords.lng, 0) / located.length,
       }}];
     });
-  }, [nationalView, mapItems, baseMapData]);
+  }, [nationalView, unifiedNationalMap, mapItems, baseMapData]);
   const filteredMapData = useMemo(() => displayGroups
     .filter(row => row.totalMarketCap >= rangeMinTrillion * 1e12)
     .filter(row => nationalView || !mapBounds || (row.coords.lat >= mapBounds.south && row.coords.lat <= mapBounds.north && row.coords.lng >= mapBounds.west && row.coords.lng <= mapBounds.east))
@@ -1470,10 +1481,6 @@ export function NeonMap({ items, toolbar }: { items: RankingItem[]; toolbar?: Re
     [currentUniverseCode],
   );
 
-  const handleMapDiscoverySelect = useCallback((candidate: DiscoveryCandidate) => {
-    setSelectedMapDiscoveryCandidate(candidate);
-  }, []);
-
   const handleMapClarificationSelect = useCallback(
     (choice: RegionClarificationChoice) => {
       if (choice.compatibility === "INCOMPATIBLE") return;
@@ -1529,51 +1536,9 @@ export function NeonMap({ items, toolbar }: { items: RankingItem[]; toolbar?: Re
           랭킹 산정 전 후보
         </p>
         <div className="space-y-1">
-          {mapSearchSuggestions.discoveryCandidates.map((candidate) => {
-            const isSelected =
-              selectedMapDiscoveryCandidate?.discoveryId === candidate.discoveryId;
-
-            return (
-              <button
-                key={candidate.discoveryId}
-                type="button"
-                data-testid="neon-map-local-search-discovery-candidate"
-                data-complex-id={candidate.complexId}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => handleMapDiscoverySelect(candidate)}
-                className={`w-full min-w-0 rounded-xl border px-2.5 py-2 text-left transition focus:outline-none ${
-                  isSelected
-                    ? "border-amber-300/60 bg-amber-500/15"
-                    : "border-amber-400/25 bg-amber-500/10 hover:border-amber-300/50 hover:bg-amber-500/15 focus:border-amber-300/50 focus:bg-amber-500/15"
-                }`}
-              >
-                <span className="flex min-w-0 items-start justify-between gap-3">
-                  <span className="min-w-0">
-                    <span className="mb-1 inline-flex rounded-full border border-amber-300/40 px-2 py-0.5 text-xs font-semibold text-amber-200">
-                      관측 준비중
-                    </span>
-                    <span className="block truncate font-semibold text-slate-100">
-                      {candidate.displayName}
-                    </span>
-                    <span className="block truncate text-[13px] text-slate-400">
-                      {candidate.regionLabel}
-                    </span>
-                  </span>
-                </span>
-                <span className="mt-2 block text-[13px] leading-relaxed text-amber-100/80">
-                  {candidate.copy.message}
-                </span>
-                {isSelected && (
-                  <span className="mt-2 block rounded-lg border border-amber-300/20 bg-black/20 px-2 py-2 text-[13px] leading-relaxed text-slate-300">
-                    {candidate.copy.helperText}
-                    <span className="mt-1 block text-slate-400">
-                      랭킹 상세는 아직 열리지 않습니다.
-                    </span>
-                  </span>
-                )}
-              </button>
-            );
-          })}
+          {mapSearchSuggestions.discoveryCandidates.map(candidate => (
+            <ComplexFactsLink key={candidate.discoveryId} id={candidate.complexId} name={candidate.displayName} location={candidate.regionLabel} testId="neon-map-local-search-discovery-candidate" />
+          ))}
         </div>
       </div>
     );
@@ -2117,7 +2082,7 @@ export function NeonMap({ items, toolbar }: { items: RankingItem[]; toolbar?: Re
             </button>
           </div>
           <div className="mt-3 border-t border-slate-700 pt-3">
-            <p className="mb-2 text-sm text-slate-300">지역 내 공개 단지의 시가총액 합계</p>
+            <p className="mb-2 text-sm text-slate-300">이 지도에 표시된 지역 단지의 시가총액 합계</p>
             <div className="flex flex-wrap gap-2" role="group" aria-label="지역 합계 시총 필터">
               {[0, 1, 5, 10].map(value => <button key={value} type="button" aria-pressed={rangeMinTrillion === value}
                 onClick={() => setRangeMinTrillion(value)} className="ko-map-preset">{value === 0 ? "전체" : value + "조 이상"}</button>)}
@@ -2129,24 +2094,25 @@ export function NeonMap({ items, toolbar }: { items: RankingItem[]; toolbar?: Re
       </div>
 
       <div className="ko-neon-legend" data-testid="neon-map-legend">
-        <p className="font-semibold">{displayMapDelivery.snapshotDate ?? "조회 중"} · 공개 {displayMapDelivery.sourceRowsUsed ?? 0}개 단지<span className="hidden sm:inline"> · {nationalView ? "시도별 보기 · 원을 누르면 확대" : "화면 안 시군구별 보기"}</span></p>
+        <p className="font-semibold">{displayMapDelivery.snapshotDate ?? "조회 중"} · 지도 표본 {displayMapDelivery.sourceRowsUsed ?? 0}개 단지<span className="hidden sm:inline"> · {nationalView ? "시도별 보기 · 원을 누르면 확대" : "화면 안 시군구별 보기"}</span></p>
         <details><summary className="cursor-pointer underline underline-offset-4">지도 읽는 법 · 위치 {baseMapData.length}/{mapItems.length}</summary>
         <p>{sampledAggregationLabel}의 합계예요. 지역 전체 시총이나 실제 자금 이동이 아닙니다.</p>
-        <p>원 크기: 공개 단지 시총 합계 · 색: 검증된 7일 시총 변화</p>
+        <p>원의 크기는 공개 단지의 시총 합계예요.{currentRankingWeek(displayMapDelivery.snapshotDate) && " 색은 검증된 7일 시총 변화를 나타내요."}</p>
         <p><span style={{ color: "#6ee7b7" }}>▲ 증가</span>{" · "}<span style={{ color: "#fda4af" }}>▼ 감소</span>{" · "}회색: 변동 없음 또는 비교 자료 없음</p>
-          <p className="mt-2">같은 단지의 7일 전 값이 있는 경우만 비교해요. 원의 위치는 지역 대표 위치이며, 단지의 정확한 주소가 아닙니다. 가까운 지역의 원은 겹칠 수 있어요. 지도를 확대해 보세요.</p>
+          <p className="mt-2">{currentRankingWeek(displayMapDelivery.snapshotDate) && "같은 단지의 7일 전 값이 있는 경우만 비교해요. "} 원의 위치는 지역 대표 위치이며, 단지의 정확한 주소가 아닙니다. 가까운 지역의 원은 겹칠 수 있어요. 지도를 확대해 보세요.</p>
           <p>크기는 읽기 쉽게 로그 비율로 조정했어요. 위치를 확인하지 못한 지역은 지도에 표시하지 않아요.</p>
           <p>전국 보기에서 겹치는 이름표는 대표 위치와 선으로 연결해 옆에 배치해요.</p>
         </details>
         {currentUniverseCode === DEFAULT_UNIVERSE_CODE ? <button type="button" className="ko-text-link" onClick={() => {
           if (currentDistrict) pushDistrictToUrl(currentDistrict);
           mapTouched.current = false;
-          mapInstance?.setBounds(new kakao.maps.LatLngBounds(new kakao.maps.LatLng(33.0, 125.7), new kakao.maps.LatLng(38.7, 130.0)), 24, 24, 24, 24);
+          mapInstance?.setBounds(new kakao.maps.LatLngBounds(new kakao.maps.LatLng(33.10, 126.05), new kakao.maps.LatLng(38.62, 129.64)), 8, 8, 8, 8);
         }}>전국 보기</button> : null}
       </div>
       <div ref={mapFrameRef} onPointerDown={() => { mapTouched.current = true; }} className="relative min-h-[320px] flex-1 bg-[#0b1118]">
         {currentDistrict ? <div className="absolute bottom-3 left-3 right-14 z-20 flex max-w-lg flex-wrap items-center gap-3 rounded-xl border border-cyan-500/40 bg-slate-950/95 p-3 text-sm text-slate-100" aria-live="polite">
           <strong>{currentDistrict}</strong>
+          <MapPeakPrice peak={selectedDistrictDataFromAll?.peakPrice} />
           {selectedDistrictDataFromAll ? <span>{formatCompactCap(selectedDistrictDataFromAll.totalMarketCap)} · 공개 {selectedDistrictDataFromAll.count}개 단지</span> : null}
           {districtRankingHref ? <Link className="ko-text-link" href={districtRankingHref}>이 지역 랭킹 보기 ↗</Link> : <span>이 지역의 공개 랭킹 연결을 확인하지 못했어요.</span>}
           {selectedDistrictDataFromAll?.primaryComplexId ? <Link className="ko-text-link" href={"/ranking?" + new URLSearchParams({ universe: currentUniverseCode, complexId: selectedDistrictDataFromAll.primaryComplexId })}>{selectedDistrictDataFromAll.primaryComplexName} 상세 ↗</Link> : null}
@@ -2169,7 +2135,7 @@ export function NeonMap({ items, toolbar }: { items: RankingItem[]; toolbar?: Re
             <ZoomControl position="RIGHT" />
             {showBubbles &&
               renderOrderMapData.map((data) => {
-                const change = data.marketCapChangePct7d;
+                const change = currentRankingWeek(displayMapDelivery.snapshotDate) ? data.marketCapChangePct7d : null;
                 const known = typeof change === "number" && Number.isFinite(change);
                 const isSelected = data.name === currentDistrict;
                 const isActionable = Boolean(data.primaryComplexId && data.primaryRank);
@@ -2177,7 +2143,7 @@ export function NeonMap({ items, toolbar }: { items: RankingItem[]; toolbar?: Re
                 const ring = isSelected ? "#67e8f9" : tone;
                 const comparisonLabel = mapChangeLabel(change);
                 const titleParts = [data.name, "공개 시총 " + formatMarketCapKrw(data.totalMarketCap) + " · " + data.count + "개 단지", comparisonLabel,
-                  "비교 가능 " + (data.comparableComplexCount ?? 0) + "/" + data.count + "개", data.comparisonDate ? data.comparisonDate + " 대비" : "7일 비교 자료 없음",
+                  "비교 가능 " + (data.comparableComplexCount ?? 0) + "/" + data.count + "개", currentRankingWeek(displayMapDelivery.snapshotDate) && data.comparisonDate ? data.comparisonDate + " 대비" : "기준일 "+(displayMapDelivery.snapshotDate ?? "확인 중"),
                   data.primaryComplexName ? "대표 단지 " + data.primaryComplexName : ""].filter(Boolean);
                 const offset = labelOffsets.get(data.name) ?? { x: 0, y: 0 };
 

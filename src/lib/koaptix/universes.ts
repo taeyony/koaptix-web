@@ -311,7 +311,7 @@ const SGG_UNIVERSE_REGISTRY: UniverseRegistryItem[] = [
   },
   {
     code: "SGG_41135",
-    label: "분당구",
+    label: "성남시 분당구",
     scope: "SIGUNGU",
     enabled: true,
     homeEnabled: true,
@@ -600,7 +600,7 @@ const SGG_UNIVERSE_REGISTRY: UniverseRegistryItem[] = [
   // Batch 6 - 2026-04-22 staged exposure from confirmed SGG candidates
   {
     code: "SGG_41465",
-    label: "수지구",
+    label: "용인시 수지구",
     scope: "SIGUNGU",
     enabled: true,
     homeEnabled: true,
@@ -624,7 +624,7 @@ const SGG_UNIVERSE_REGISTRY: UniverseRegistryItem[] = [
   // Batch 7 - 2026-04-22 staged exposure from confirmed SGG candidates
   {
     code: "SGG_41463",
-    label: "기흥구",
+    label: "용인시 기흥구",
     scope: "SIGUNGU",
     enabled: true,
     homeEnabled: true,

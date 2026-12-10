@@ -105,6 +105,10 @@ function isValidPackage(): boolean {
 const packageValid = isValidPackage();
 const series: Readonly<Record<string, readonly (number | null)[]>> = referenceData.series;
 
+export function hasPackagedReferenceHistory(id: string): boolean {
+  return Object.hasOwn(series, id);
+}
+
 /** Select exact IDs without combining reference values and published history. */
 export function selectComplexHistoryReference(
   complexIds: readonly (string | number)[],

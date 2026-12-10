@@ -1,3 +1,5 @@
+import { readPriceProvenance } from "../../../lib/koaptix/priceProvenance";
+import { withVerifiedPropertyProfile } from "../../../lib/koaptix/verifiedPropertyProfile";
 /**
  * Tactical ranking delivery route.
  * 특정 macro timeout은 readiness 문제와 분리해 cold-path delivery 이슈로 본다.
@@ -160,7 +162,8 @@ function toNullableNumber(value: unknown): number | null {
   return null;
 }
 
-function toRankingItem(row: any, universeCode: string): PublishedRankingItem {
+function toRankingItem(source: any, universeCode: string): PublishedRankingItem {
+  const row = withVerifiedPropertyProfile(source);
   const buildYear = toNullableNumber(row.build_year ?? row.approval_year);
   const cityName =
     typeof row.city_name === "string" && row.city_name.trim()
@@ -183,6 +186,7 @@ function toRankingItem(row: any, universeCode: string): PublishedRankingItem {
     legalDongName: row.legal_dong_name ?? "",
     legal_dong_name: row.legal_dong_name ?? "",
     cityName,
+    ...readPriceProvenance(row),
     marketCapKrw: row.market_cap_krw ?? 0,
     market_cap_krw: row.market_cap_krw ?? 0,
     marketCapTrillionKrw: row.market_cap_trillion_krw ?? 0,
@@ -435,30 +439,7 @@ async function fetchBoardPayloadFromLatestBoard(
       const queryPromise = supabase
         .from("v_koaptix_latest_board_read_model_published")
         .select(
-          `
-            generation_id,
-            publication_version,
-            publication_event_id,
-            published_at,
-            surface_code,
-            snapshot_date,
-            universe_code,
-            universe_name,
-            complex_id,
-            apt_name_ko,
-            sigungu_name,
-            legal_dong_name,
-            rank_all,
-            previous_rank_all,
-            rank_delta_w,
-            rank_movement,
-            market_cap_krw,
-            market_cap_trillion_krw,
-            household_count,
-            total_household_count,
-            build_year,
-            recovery_52w
-          `,
+          "*",
         )
         .eq("surface_code", "UNIVERSE_SERVICE")
         .eq("universe_code", universeCode)

@@ -1,34 +1,46 @@
 "use client";
 
+import { usePathname, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useBookmarks } from "../../../hooks/useBookmarks";
+import { restoredVisit } from "../../../hooks/useReleaseState";
 import { ThemeToggle } from "../ThemeToggle";
+import { complexDirectoryHref, publishedDirectoryHref } from "../../../lib/koaptix/regionComplexDirectory";
 
-const sections = [
+const primarySections = [
+  { id: "capital-map", label: "지역" },
+  { id: "home-search", label: "검색" },
+];
+
+const moreSections = [
   { id: "index", label: "시장 지수" },
-  { id: "capital-map", label: "지역별 지도" },
   { id: "insights", label: "순위 변화 요약" },
   { id: "watchlist", label: "관심목록" },
 ];
 
-export function HomeV2Navigation({ universeCode }: { universeCode: string }) {
+export function HomeV2Navigation() {
+  const pathname = usePathname();
+  const universeCode = useSearchParams()?.get("universe") || "KOREA_ALL";
+  const home = universeCode === "KOREA_ALL" ? "/" : "/?" + new URLSearchParams({universe:universeCode});
   const [active, setActive] = useState("");
   const navRef = useRef<HTMLElement>(null);
+  const menuRef = useRef<HTMLDetailsElement>(null);
   const { bookmarks, isLoaded, primaryComplexId } = useBookmarks();
-  const visibleSections = primaryComplexId ? [{ id: "my-apartment", label: "내 아파트" }, ...sections] : sections;
+  const personalSections = primaryComplexId ? [{ id: "my-apartment", label: "내 아파트" }, ...moreSections] : moreSections;
   useEffect(() => {
-    const main = navRef.current?.closest<HTMLElement>("main");
+    const main = document.querySelector<HTMLElement>("main.home-v2");
     let stopPending = () => {};
     const updateOffset = () => main?.style.setProperty("--ko-anchor-offset", `${Math.ceil((navRef.current?.getBoundingClientRect().height ?? 80) + 16)}px`);
     const headerObserver = new ResizeObserver(updateOffset);
     if (navRef.current) headerObserver.observe(navRef.current);
     updateOffset();
-    const sync = () => {
+    const sync = (event?: Event) => {
       stopPending();
       const id = window.location.hash.slice(1);
       setActive(id);
-      if (!(id === "my-apartment" || sections.some(section => section.id === id)) || !main) return;
+      if (!event && restoredVisit()) return;
+      if (!(id === "my-apartment" || [...primarySections, ...moreSections].some(section => section.id === id)) || !main) return;
       const target = document.getElementById(id);
       if (!target) return;
       let frame = 0;
@@ -57,30 +69,56 @@ export function HomeV2Navigation({ universeCode }: { universeCode: string }) {
     window.addEventListener("hashchange", sync);
     window.addEventListener("popstate", sync);
     return () => { stopPending(); headerObserver.disconnect(); window.removeEventListener("hashchange", sync); window.removeEventListener("popstate", sync); };
-  }, [universeCode, primaryComplexId]);
+  }, [pathname, universeCode, primaryComplexId]);
+
+  function sectionLink({ id, label }: { id: string; label: string }) {
+    return (
+      <a key={id} href={pathname === "/" ? `#${id}` : `${home}#${id}`} aria-current={active === id ? "location" : undefined}
+        onClick={event => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          if (menuRef.current) menuRef.current.open = false;
+          if (pathname === "/" && window.location.hash === `#${id}`) {
+            event.preventDefault();
+            window.dispatchEvent(new HashChangeEvent("hashchange"));
+          }
+        }}>
+        {label}{id === "watchlist" && isLoaded && bookmarks.length ? ` ${bookmarks.length}` : ""}
+      </a>
+    );
+  }
 
   return (
-    <nav ref={navRef} aria-label="주요 메뉴" className="ko-home-navigation sticky top-0 z-30 border-b border-[var(--ko-border)] bg-[var(--ko-bg)] px-5 sm:px-8 lg:px-12">
-      <div className="mx-auto flex max-w-home flex-wrap items-center gap-x-5 gap-y-2 py-4">
-        <Link href="/" className="shrink-0 text-control font-bold tracking-label text-ink">KOAPTIX</Link>
-        <div className="order-last flex min-w-0 flex-1 basis-full items-center gap-5 overflow-x-auto text-control font-semibold md:order-none md:basis-auto">
-          <Link href="/play" prefetch={false} className="shrink-0 rounded-lg bg-[var(--ko-accent-soft)] px-3 py-2 font-bold text-accent hover:underline">우리 아파트 몇 등? ↗</Link>
-          <Link href={`/ranking?universe=${encodeURIComponent(universeCode)}`} className="shrink-0 py-1 text-muted hover:text-accent">랭킹</Link>
-          <Link href={`/map?universe=${encodeURIComponent(universeCode)}`} prefetch={false} className="shrink-0 py-1 text-muted hover:text-accent">상세 지도 ↗</Link>
-          {visibleSections.map(({ id, label }) => (
-            <a key={id} href={`#${id}`} aria-current={active === id ? "location" : undefined}
-              onClick={event => {
-                event.preventDefault();
-                if (window.location.hash === `#${id}`) window.dispatchEvent(new HashChangeEvent("hashchange"));
-                else window.location.hash = id;
-              }}
-              className={`shrink-0 border-b-2 py-1 transition ${active === id ? "border-accent text-accent" : "border-transparent text-muted hover:border-accent hover:text-accent"}`}>
-              {label}{id === "watchlist" && isLoaded && bookmarks.length ? ` ${bookmarks.length}` : ""}
-            </a>
-          ))}
+    <nav ref={navRef} aria-label="주요 메뉴" className="home-v3 ko-home-navigation v3-nav">
+      <div className="v3-shell v3-nav-inner">
+        <Link href="/" className="v3-wordmark" aria-label="KOAPTIX 홈">
+          <span className="v3-brand-mark" aria-hidden="true">K</span>KOAPTIX
+        </Link>
+        <div className="v3-nav-links">
+          <Link href={universeCode === "KOREA_ALL" ? "/ranking" : publishedDirectoryHref({universe:universeCode})}>랭킹</Link>
+          {sectionLink(primarySections[0])}
+          {sectionLink(primarySections[1])}
+          <Link href="/insights" prefetch={false}>인사이트</Link>
+          <details ref={menuRef} className="v3-nav-more"
+            onBlur={event => {
+              if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+            }}
+            onKeyDown={event => {
+              if (event.key === "Escape" && event.currentTarget.open) {
+                event.currentTarget.open = false;
+                event.currentTarget.querySelector("summary")?.focus();
+              }
+            }}>
+            <summary>더보기 <span aria-hidden="true">⌄</span></summary>
+            <div className="v3-more-list">
+              <Link href={`/map?universe=${encodeURIComponent(universeCode)}`} prefetch={false}>상세 지도</Link>
+              <Link href={complexDirectoryHref({universe:universeCode,order:"amount"})} prefetch={false}>전체 단지</Link>
+              {personalSections.map(sectionLink)}
+              <Link href="/play" prefetch={false}>전국 TOP 5</Link>
+              <Link href="/methodology" prefetch={false}>산정 방법</Link>
+            </div>
+          </details>
         </div>
-        <span className="hidden shrink-0 text-caption font-semibold text-accent lg:block">공개 테스트 중</span>
-        <div className="ml-auto shrink-0"><ThemeToggle /></div>
+        <div className="v3-theme"><ThemeToggle /></div>
       </div>
     </nav>
   );

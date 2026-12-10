@@ -1,3 +1,4 @@
+import { readPriceProvenance } from "./priceProvenance";
 import { decorateRankingTiers } from "./tiers";
 import { formatPublicLocation, parsePublicAddress } from "./districtIdentity";
 import type {
@@ -10,6 +11,7 @@ import type {
   KpiItem,
   ComplexChartMode,
   ComplexChartContinuity,
+  ComplexValuationScope,
   DbComplexChartHistoryRow,
   HistoryChartPoint,
 } from "./types";
@@ -72,7 +74,7 @@ function formatChartLabel(snapshotDate: string): string {
   return `${month}.${day}`;
 }
 
-function getWeekBucket(snapshotDate: string): string {
+export function getWeekBucket(snapshotDate: string): string {
   const date = new Date(`${snapshotDate}T00:00:00Z`);
   const mondayOffset = (date.getUTCDay() + 6) % 7;
   date.setUTCDate(date.getUTCDate() - mondayOffset);
@@ -160,6 +162,7 @@ export function mapLatestRankBoardRow(
     snapshotDate: row.snapshot_date,
     universeCode: row.universe_code,
     universeName: row.universe_name ?? null,
+    ...readPriceProvenance(row),
     marketCapKrw,
     marketCapTrillionKrw,
 
@@ -242,6 +245,7 @@ export function mapComplexDetailRow(
     complexId,
     name,
     rank,
+    ...readPriceProvenance(row),
     marketCapKrw,
     marketCapTrillionKrw,
 
@@ -375,6 +379,16 @@ function normalizeComplexHistoryRows(
     pendingBreak = false;
   }
   return normalized;
+}
+
+export function applyValuationScopes(rows: DbComplexChartHistoryRow[], scopes?: readonly ComplexValuationScope[]) {
+  if (!scopes?.length) return rows;
+  const membership = new Map<string, number>();
+  scopes.forEach((scope, index) => scope.dates.forEach(date => membership.set(date, index)));
+  return rows.map(row => ({
+    ...row,
+    segmentKey: `${row.segmentKey ?? ""}/${membership.get(row.snapshot_date) ?? row.snapshot_date}`,
+  }));
 }
 
 export function mapComplexChartHistoryRows(

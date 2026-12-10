@@ -62,7 +62,7 @@ export function HomeV2Insights({ items, rising, falling, comparison, snapshotDat
               ))}
             </dl>
             <p className="mt-3 text-caption leading-copy text-muted" data-testid="insights-accounting">
-              전체 {items.length.toLocaleString("ko-KR")}개 = 비교 가능 {known.length.toLocaleString("ko-KR")}개 + 비교 자료 없음 {missing.toLocaleString("ko-KR")}개
+              표시한 단지 {items.length.toLocaleString("ko-KR")}개 = 비교 가능 {known.length.toLocaleString("ko-KR")}개 + 비교 자료 없음 {missing.toLocaleString("ko-KR")}개
             </p>
             {missing > 0 ? <p className="mt-1 text-caption leading-copy text-muted">비교 자료 없음: 지난 기록에 순위 없음 {newCount.toLocaleString("ko-KR")}개 · 기타 비교 미확인 {(missing - newCount).toLocaleString("ko-KR")}개</p> : null}
             <div className="mt-5 rounded-xl border border-[var(--ko-border)] p-4" data-testid="insights-cap-summary">

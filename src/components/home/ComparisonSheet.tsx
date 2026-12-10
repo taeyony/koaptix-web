@@ -1,19 +1,22 @@
 "use client";
 
+import { formatMarketCapKrw } from "../../lib/formatters";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { buildComparisonSharePath, isComparisonDate } from "../../lib/koaptix/complexShare";
 import { resolveUniverseRequest, getUniverseLabel } from "../../lib/koaptix/universes";
 import { commonRankDelta } from "../../lib/koaptix/weeklyRankComparison";
 import { publicComplexName } from "../../lib/koaptix/rankingPresentation";
+import { getPhaseHouseholdDisplay } from "../../lib/koaptix/phaseHouseholdDisplay";
 import { formatPublicLocation } from "../../lib/koaptix/districtIdentity";
 import type { RankingItem } from "../../lib/koaptix/types";
-import { getComparisonFacts, getComparisonStartPath, publicRankScopeLabel } from "../../lib/koaptix/comparisonFacts";
+import { findPublishedComparisonItem, getComparisonFacts, getComparisonStartPath, publicRankScopeLabel } from "../../lib/koaptix/comparisonFacts";
 import { HomeV2Search } from "./v2/HomeV2Search";
 
 type ComparisonSheetProps = {
   open: boolean;
   items: RankingItem[];
+  publishedItems?: readonly RankingItem[];
   onClose: () => void;
   onRemoveItem?: (item: unknown) => void;
   onClear?: () => void;
@@ -23,6 +26,8 @@ type ComparisonSheetProps = {
 };
 
 type WinnerSide = "left" | "right" | null;
+
+const comparisonRowClass = "ko-comparison-grid grid grid-cols-[minmax(0,1fr)_76px_minmax(0,1fr)] gap-3";
 
 type MetricDefinition = {
   label: string;
@@ -93,7 +98,10 @@ function getRankText(item: unknown): string | null {
 }
 
 function getMarketCap(item: unknown): number | null {
-  return readNumber(item, ["marketCapTrillionKrw", "total_market_cap"]);
+  const won = readNumber(item, ["marketCapKrw", "market_cap_krw"]);
+  if (won !== null && won > 0) return won;
+  const trillions = readNumber(item, ["marketCapTrillionKrw", "total_market_cap"]);
+  return trillions === null ? null : trillions * 1_000_000_000_000;
 }
 
 function getWeeklyMomentum(item: unknown, common = false): number | null {
@@ -108,10 +116,20 @@ function getRecovery52w(item: unknown): number | null {
   return raw;
 }
 
-// (참고: 세대수, 연식은 DB 쿼리에 추가되기 전까지는 '-' 로 방어합니다)
-// 🚨 page.tsx 에서 내려보낸 이름표와 1000% 똑같이 맞춥니다!!
-function getHouseholds(item: unknown): number | null {
-  return readNumber(item, ["households", "household_count", "householdCount"]);
+function comparisonHouseholds(item: unknown, marketCap: number | null) {
+  const households = readNumber(item, ["households", "household_count", "householdCount"]);
+  const phase = getPhaseHouseholdDisplay(readString(item, ["complexId","complex_id"]), readString(item, ["name","apt_name_ko"]), {
+    snapshotDate: readString(item, ["snapshotDate","snapshot_date"]), marketCap, households,
+    universeCode: readString(item, ["universeCode","universe_code"]), publication: item,
+  });
+  const count = phase?.current ?? households;
+  const householdsLabel = formatInteger(count, "세대");
+  const capLabel = formatMarketCapKrw(marketCap);
+  return {
+    count,
+    display: phase ? `현재 확인한 단지 세대수 ${householdsLabel} · ${phase.verifiedOn} 확인` : householdsLabel,
+    cap: phase?.publishedScope ? `${capLabel} · 당시 시총 계산 세대수 · ${phase.publishedScope}` : capLabel,
+  };
 }
 
 function getAgeYears(item: unknown): number | null {
@@ -124,10 +142,6 @@ function formatInteger(value: number | null, suffix = ""): string {
   return `${new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 0 }).format(value)}${suffix}`;
 }
 
-function formatTrillion(value: number | null): string {
-  if (value === null || !Number.isFinite(value)) return "-";
-  return `${new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 3 }).format(value)}조`;
-}
 
 function formatSigned(value: number | null): string {
   if (value === null || !Number.isFinite(value)) return "-";
@@ -167,8 +181,8 @@ function buildMetricRows(leftItem: unknown, rightItem: unknown): MetricDefinitio
   const rightMomentum = sameCohort ? getWeeklyMomentum(rightItem, common) : null;
   const leftRecovery = getRecovery52w(leftItem);
   const rightRecovery = getRecovery52w(rightItem);
-  const leftHouseholds = getHouseholds(leftItem);
-  const rightHouseholds = getHouseholds(rightItem);
+  const leftHouseholds = comparisonHouseholds(leftItem, leftMarketCap);
+  const rightHouseholds = comparisonHouseholds(rightItem, rightMarketCap);
   const leftAge = getAgeYears(leftItem);
   const rightAge = getAgeYears(rightItem);
 
@@ -177,12 +191,12 @@ function buildMetricRows(leftItem: unknown, rightItem: unknown): MetricDefinitio
       label: "추정 시가총액",
       leftValue: leftMarketCap,
       rightValue: rightMarketCap,
-      displayLeft: formatTrillion(leftMarketCap),
-      displayRight: formatTrillion(rightMarketCap),
+      displayLeft: leftHouseholds.cap,
+      displayRight: rightHouseholds.cap,
       compare: "higher",
     },
     {
-      label: common ? "기록 간 순위 · 공통 단지 내" : "공표 순위 차이",
+      label: common ? "공통 단지 순위 변화" : "공표 순위 차이",
       leftValue: leftMomentum,
       rightValue: rightMomentum,
       displayLeft: leftMomentum === null ? "비교 자료 없음" : `${formatSigned(leftMomentum)}계단`,
@@ -199,10 +213,10 @@ function buildMetricRows(leftItem: unknown, rightItem: unknown): MetricDefinitio
     },
     {
       label: "세대수",
-      leftValue: leftHouseholds,
-      rightValue: rightHouseholds,
-      displayLeft: formatInteger(leftHouseholds, "세대"),
-      displayRight: formatInteger(rightHouseholds, "세대"),
+      leftValue: leftHouseholds.count,
+      rightValue: rightHouseholds.count,
+      displayLeft: leftHouseholds.display,
+      displayRight: rightHouseholds.display,
       compare: "higher",
     },
     {
@@ -216,19 +230,19 @@ function buildMetricRows(leftItem: unknown, rightItem: unknown): MetricDefinitio
   ];
 }
 
-function MetricCell({ value, winner, side }: { value: string; winner: WinnerSide; side: "left" | "right" }) {
+function MetricCell({ value, winner, side, comparisonLabel }: { value: string; winner: WinnerSide; side: "left" | "right"; comparisonLabel: string }) {
   const isWinner = winner === side;
   return (
-    <div className={cx("ko-comparison-metric rounded-2xl border px-4 py-3 transition", isWinner ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-300" : "border-slate-800 bg-slate-900/70 text-slate-100")}>
+    <div role="cell" className={cx("ko-comparison-metric rounded-2xl border px-4 py-3 transition", isWinner ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-300" : "border-slate-800 bg-slate-900/70 text-slate-100")}>
       <div className={cx("flex items-center gap-2", side === "right" ? "justify-end" : "justify-start")}>
         <span className="text-sm font-semibold tabular-nums">{value}</span>
-        {isWinner ? <span className="rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-caption font-medium tracking-label text-emerald-300">우위</span> : null}
+        {isWinner ? <span className="rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-caption font-medium tracking-label text-emerald-300">{comparisonLabel}</span> : null}
       </div>
     </div>
   );
 }
 
-export default function ComparisonSheet({ open, items, onClose, onRemoveItem, onClear, sharedDate, universeCode, onChangeItems }: ComparisonSheetProps) {
+export default function ComparisonSheet({ open, items, publishedItems, onClose, onRemoveItem, onClear, sharedDate, universeCode, onChangeItems }: ComparisonSheetProps) {
   const [isMounted, setIsMounted] = useState(false);
   const [copiedPath, setCopiedPath] = useState<string | null>(null);
   const [copyError, setCopyError] = useState(false);
@@ -290,9 +304,10 @@ export default function ComparisonSheet({ open, items, onClose, onRemoveItem, on
     ? buildComparisonSharePath([readString(leftItem, ["complexId", "complex_id"]) ?? "", readString(rightItem, ["complexId", "complex_id"]) ?? ""], leftCode, leftDate) : null;
   const searchUniverse = leftCode ?? universeCode;
 
-  function choose(index: number, item: RankingItem) {
-    if (!getComparisonStartPath(item) || item.universeCode !== searchUniverse) {
-      setSelectionError("같은 지역에서 공개 순위·기준일이 확인된 단지를 골라 주세요."); return;
+  function choose(index: number, candidate: RankingItem) {
+    const item = findPublishedComparisonItem(candidate, publishedItems ?? []);
+    if (!item || item.universeCode !== searchUniverse) {
+      setSelectionError("현재 지역의 같은 공표 순위표에서 이 단지를 확인할 수 없어요. 기존 선택은 유지했어요."); return;
     }
     const other = items[index === 0 ? 1 : 0];
     if (other?.complexId === item.complexId) {
@@ -328,9 +343,9 @@ export default function ComparisonSheet({ open, items, onClose, onRemoveItem, on
               <div>
                 <p className="text-caption font-medium uppercase tracking-label text-slate-500">두 단지 한눈에 비교</p>
                 <h2 id="comparison-sheet-title" className="ko-section-title mt-2 text-section font-bold text-slate-100">우리 아파트와 비교해 볼까요?</h2>
-                <p className="mt-1 text-caption text-slate-400">같은 지역·기준일의 공개 자료로 비교해요.</p>
-                <p className="mt-2 text-control text-slate-300">{searchUniverse ? getUniverseLabel(searchUniverse) : "지역 확인 중"} · {leftDate ?? "단지를 선택하면 기준일을 표시해요"}{leftDate !== rightDate && rightDate ? ` / ${rightDate}` : ""}{leftDate ? " 기준" : ""}</p>
-                {sharedDate && sharedDate !== leftDate ? <p role="status" className="mt-2 text-caption text-amber-300">공유 당시 기준일은 {sharedDate}예요. 지금은 현재 공개된 {leftDate ?? "최신"} 자료로 비교합니다.</p> : null}
+                <p className="mt-1 text-caption text-slate-400">같은 지역·기준일의 자료를 비교해요. 공통 단지는 두 기준일 모두 순위표에 든 곳이에요.</p>
+                <p className="mt-2 text-control text-slate-300">{searchUniverse ? getUniverseLabel(searchUniverse) : "지역 확인 중"} · {leftDate != null ? <time dateTime={leftDate}>{leftDate}</time> : "단지를 선택하면 기준일을 표시해요"}{leftDate !== rightDate && rightDate ? <> / <time dateTime={rightDate}>{rightDate}</time></> : ""}{leftDate ? " 기준" : ""}</p>
+                {sharedDate && sharedDate !== leftDate ? <p role="status" className="mt-2 text-caption text-amber-300">공유 당시 기준일은 <time dateTime={sharedDate}>{sharedDate}</time>예요. 지금은 현재 공개된 {leftDate != null ? <time dateTime={leftDate}>{leftDate}</time> : "최신"} 자료로 비교합니다.</p> : null}
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {sharePath ? <button type="button" onClick={() => void copyComparison()} className="min-h-11 rounded-xl border border-cyan-400/40 bg-cyan-400/10 px-3 py-2 text-control font-semibold text-cyan-200">{copiedPath === sharePath ? "복사 완료" : "비교 링크 복사"}</button> : null}
@@ -340,8 +355,8 @@ export default function ComparisonSheet({ open, items, onClose, onRemoveItem, on
             </div>
             {copyError ? <p role="status" className="mt-2 text-caption text-amber-300">링크를 복사하지 못했어요. 브라우저의 클립보드 허용 상태를 확인해 주세요.</p> : copiedPath === sharePath && sharePath ? <p role="status" className="mt-2 text-caption text-cyan-200">비교 링크를 복사했어요. 다시 열면 공개 자료를 확인하며, 갱신되면 기준일이 달라질 수 있어요.</p> : null}
           </div>
-          <div className="px-4 pb-6 pt-5 sm:px-6" onWheelCapture={(event) => event.stopPropagation()}>
-            <p role="status" className="mb-4 text-control font-semibold text-cyan-200">
+          <div className="px-4 pb-6 sm:px-6" onWheelCapture={(event) => event.stopPropagation()}>
+            <p role="status" className="mt-5 mb-4 text-control font-semibold text-cyan-200">
               {items.length === 1 ? `${getComplexName(leftItem)} 선택됨 · 비교할 단지를 하나 더 골라주세요` : `${items.length}/2개 선택${onChangeItems ? " · 닫아도 선택은 유지돼요. 초기화하면 모두 지워요." : ""}`}
             </p>
             {selectionError ? <p role="alert" className="mb-4 text-control text-amber-300">{selectionError}</p> : null}
@@ -356,7 +371,7 @@ export default function ComparisonSheet({ open, items, onClose, onRemoveItem, on
                     <h3 className="mt-2 break-words text-base font-semibold text-slate-50">{getComplexName(item)}</h3>
                     <p className="mt-2 text-sm text-slate-400">{getLocationText(item)}</p>
                     <p className="mt-2 text-control text-slate-300">{publicRankScopeLabel(item.universeCode)} {getRankText(item)}</p>
-                    <p className="text-caption text-slate-400">{item.snapshotDate ? `${item.snapshotDate} 기준` : "기준일 확인 중"}</p>
+                    <p className="text-caption text-slate-400">{item.snapshotDate ? <time dateTime={item.snapshotDate}>{item.snapshotDate} 기준</time> : "기준일 확인 중"}</p>
                     <div className="mt-2 flex flex-wrap gap-4">
                       {onChangeItems ? <button type="button" className="ko-text-link min-h-11 text-control text-cyan-200" onClick={() => { setEditingIndex(editing ? null : index); setSelectionError(null); }}>{editing ? "교체 취소" : "다른 단지로 교체"}</button> : null}
                       {onRemoveItem ? <button type="button" aria-label={`${getComplexName(item)} 비교에서 제거`} className="min-h-11 text-control text-slate-300" onClick={() => { onRemoveItem(item); setEditingIndex(null); setSelectionError(null); }}>제거</button> : null}
@@ -370,14 +385,20 @@ export default function ComparisonSheet({ open, items, onClose, onRemoveItem, on
               })}
             </div>
             {leftItem && rightItem && !facts ? <p role="status" className="mt-5 text-control text-amber-300">지역·기준일 또는 공개본이 일치하지 않아 수치를 비교하지 않았어요. 같은 공개 자료의 단지로 교체해 주세요.</p> : null}
-            {facts ? <div className="mt-5 space-y-3" data-testid="comparison-metrics">
+            {facts ? <div role="table" aria-label="단지별 지표 비교" className="mt-5 space-y-3" data-testid="comparison-metrics">
+                  <div role="row" className={cx(comparisonRowClass, "sticky top-0 z-10 items-end border-b border-slate-800 bg-slate-950 py-2 text-sm font-semibold text-slate-100")}>
+                    <div role="columnheader" className="min-w-0 px-1 text-left [overflow-wrap:anywhere] sm:px-4">{getComplexName(leftItem)}</div>
+                    <div role="columnheader"><span className="sr-only">비교 항목</span></div>
+                    <div role="columnheader" className="min-w-0 px-1 text-right [overflow-wrap:anywhere] sm:px-4">{getComplexName(rightItem)}</div>
+                  </div>
                   {metricRows.map((row) => {
                     const winner = getWinnerSide(row.leftValue, row.rightValue, row.compare);
+                    const comparisonLabel = row.compare === "higher" ? "더 큰 값" : "더 작은 값";
                     return (
-                      <div key={row.label} className="ko-comparison-grid grid grid-cols-[minmax(0,1fr)_76px_minmax(0,1fr)] gap-3">
-                        <MetricCell value={row.displayLeft} winner={winner} side="left" />
-                        <div className="flex items-center justify-center px-2 text-center text-caption font-medium uppercase tracking-label text-slate-500">{row.label}</div>
-                        <MetricCell value={row.displayRight} winner={winner} side="right" />
+                      <div key={row.label} role="row" className={comparisonRowClass}>
+                        <MetricCell value={row.displayLeft} winner={winner} side="left" comparisonLabel={comparisonLabel} />
+                        <div role="rowheader" className="flex items-center justify-center px-2 text-center text-caption font-medium uppercase tracking-label text-slate-500">{row.label}</div>
+                        <MetricCell value={row.displayRight} winner={winner} side="right" comparisonLabel={comparisonLabel} />
                       </div>
                     );
                   })}

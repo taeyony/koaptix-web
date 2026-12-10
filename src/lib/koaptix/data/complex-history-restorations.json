@@ -1,0 +1,220 @@
+{
+  "schemaVersion": 1,
+  "complexes": {
+    "2765": {
+      "schemaVersion": 1,
+      "cutoff": "2026-11-14",
+      "complexId": "2765",
+      "generationId": "733d03e6-e029-449b-a748-26c4b032df05",
+      "publicationVersion": 2,
+      "anchorDate": "2026-08-31",
+      "anchorCapKrw": 4124976666069,
+      "evidenceSha256": "38a00a3c2042f3b0e816e9c97deff88699f06cdd9bd1dddf88e65a1fdda62b0a",
+      "points": [
+        {
+          "date": "2025-06-30",
+          "capKrw": 3567479999565,
+          "pricedHouseholds": 2535,
+          "totalHouseholds": 2603,
+          "priceMethod": "last3_avg_12m",
+          "scopeKey": "e4ca16a364ecdc0deabc23016b393d0a4f8392964e6bcadcaa84016f14c95414",
+          "proofId": "gangseo-2765/2025-06-30",
+          "source": "historical-reconstruction"
+        },
+        {
+          "date": "2025-07-31",
+          "capKrw": 3617553333415,
+          "pricedHouseholds": 2535,
+          "totalHouseholds": 2603,
+          "priceMethod": "last3_avg_12m",
+          "scopeKey": "e4ca16a364ecdc0deabc23016b393d0a4f8392964e6bcadcaa84016f14c95414",
+          "proofId": "gangseo-2765/2025-07-31",
+          "source": "historical-reconstruction"
+        },
+        {
+          "date": "2025-08-31",
+          "capKrw": 3502636666128,
+          "pricedHouseholds": 2535,
+          "totalHouseholds": 2603,
+          "priceMethod": "last3_avg_12m",
+          "scopeKey": "e4ca16a364ecdc0deabc23016b393d0a4f8392964e6bcadcaa84016f14c95414",
+          "proofId": "gangseo-2765/2025-08-31",
+          "source": "historical-reconstruction"
+        },
+        {
+          "date": "2025-09-30",
+          "capKrw": 3582660000797,
+          "pricedHouseholds": 2535,
+          "totalHouseholds": 2603,
+          "priceMethod": "last3_avg_12m",
+          "scopeKey": "e4ca16a364ecdc0deabc23016b393d0a4f8392964e6bcadcaa84016f14c95414",
+          "proofId": "gangseo-2765/2025-09-30",
+          "source": "historical-reconstruction"
+        },
+        {
+          "date": "2025-10-31",
+          "capKrw": 3579483332713,
+          "pricedHouseholds": 2535,
+          "totalHouseholds": 2603,
+          "priceMethod": "last3_avg_12m",
+          "scopeKey": "e4ca16a364ecdc0deabc23016b393d0a4f8392964e6bcadcaa84016f14c95414",
+          "proofId": "gangseo-2765/2025-10-31",
+          "source": "historical-reconstruction"
+        },
+        {
+          "date": "2025-11-30",
+          "capKrw": 3618258332713,
+          "pricedHouseholds": 2535,
+          "totalHouseholds": 2603,
+          "priceMethod": "last3_avg_12m",
+          "scopeKey": "e4ca16a364ecdc0deabc23016b393d0a4f8392964e6bcadcaa84016f14c95414",
+          "proofId": "gangseo-2765/2025-11-30",
+          "source": "historical-reconstruction"
+        },
+        {
+          "date": "2025-12-31",
+          "capKrw": 3684798333510,
+          "pricedHouseholds": 2535,
+          "totalHouseholds": 2603,
+          "priceMethod": "last3_avg_12m",
+          "scopeKey": "e4ca16a364ecdc0deabc23016b393d0a4f8392964e6bcadcaa84016f14c95414",
+          "proofId": "gangseo-2765/2025-12-31",
+          "source": "historical-reconstruction"
+        },
+        {
+          "date": "2026-01-31",
+          "capKrw": 3766060000845,
+          "pricedHouseholds": 2535,
+          "totalHouseholds": 2603,
+          "priceMethod": "last3_avg_12m",
+          "scopeKey": "e4ca16a364ecdc0deabc23016b393d0a4f8392964e6bcadcaa84016f14c95414",
+          "proofId": "gangseo-2765/2026-01-31",
+          "source": "historical-reconstruction"
+        },
+        {
+          "date": "2026-02-28",
+          "capKrw": 3787736666973,
+          "pricedHouseholds": 2535,
+          "totalHouseholds": 2603,
+          "priceMethod": "last3_avg_12m",
+          "scopeKey": "e4ca16a364ecdc0deabc23016b393d0a4f8392964e6bcadcaa84016f14c95414",
+          "proofId": "gangseo-2765/2026-02-28",
+          "source": "historical-reconstruction"
+        },
+        {
+          "date": "2026-03-31",
+          "capKrw": 3943231667239,
+          "pricedHouseholds": 2535,
+          "totalHouseholds": 2603,
+          "priceMethod": "last3_avg_12m",
+          "scopeKey": "e4ca16a364ecdc0deabc23016b393d0a4f8392964e6bcadcaa84016f14c95414",
+          "proofId": "gangseo-2765/2026-03-31",
+          "source": "historical-reconstruction"
+        },
+        {
+          "date": "2026-04-30",
+          "capKrw": 3799365000387,
+          "pricedHouseholds": 2535,
+          "totalHouseholds": 2603,
+          "priceMethod": "last3_avg_12m",
+          "scopeKey": "e4ca16a364ecdc0deabc23016b393d0a4f8392964e6bcadcaa84016f14c95414",
+          "proofId": "gangseo-2765/2026-04-30",
+          "source": "historical-reconstruction"
+        },
+        {
+          "date": "2026-05-31",
+          "capKrw": 3937988333367,
+          "pricedHouseholds": 2535,
+          "totalHouseholds": 2603,
+          "priceMethod": "last3_avg_12m",
+          "scopeKey": "e4ca16a364ecdc0deabc23016b393d0a4f8392964e6bcadcaa84016f14c95414",
+          "proofId": "gangseo-2765/2026-05-31",
+          "source": "historical-reconstruction"
+        }
+      ],
+      "holds": [
+        {
+          "date": "2026-06-30",
+          "code": "below_95_priced_households",
+          "publicReason": "152.1㎡의 최근 12개월 유효 거래가 2건입니다. 가격을 확인한 2,459세대는 전체 2,603세대의 94.47%로, 시총 산출 기준인 95%에 미달합니다.",
+          "proofId": "gangseo-2765/2026-06-30"
+        }
+      ],
+      "comparableEndpoints": [
+        {
+          "date": "2026-07-31",
+          "capKrw": 4106439999798,
+          "pricedHouseholds": 2603,
+          "totalHouseholds": 2603,
+          "priceMethod": "last3_avg_12m",
+          "scopeKey": "8a8c3c224fe59be41f983ea750a0b07622cd16f7ca304474fc854b6674f5504a",
+          "proofId": "gangseo-2765/2026-07-31"
+        },
+        {
+          "date": "2026-08-31",
+          "capKrw": 4124976666069,
+          "pricedHouseholds": 2603,
+          "totalHouseholds": 2603,
+          "priceMethod": "last3_avg_12m",
+          "scopeKey": "8a8c3c224fe59be41f983ea750a0b07622cd16f7ca304474fc854b6674f5504a",
+          "proofId": "gangseo-2765/2026-08-31"
+        },
+        {
+          "date": "2025-01-31",
+          "capKrw": 3363450000797,
+          "priceMethod": "last3_avg_12m",
+          "proofId": "gangseo-revision-2765/2025-01-31",
+          "pricedHouseholds": 2535,
+          "totalHouseholds": 2603,
+          "scopeKey": "e4ca16a364ecdc0deabc23016b393d0a4f8392964e6bcadcaa84016f14c95414"
+        }
+      ],
+      "correctionVersion": 1,
+      "correctionEvidenceSha256": "fb68bfe064cb14db19a65c2889e06a4c8c4b34debb6b424cb946d28e531346c6",
+      "pinnedReferenceSha256": "df66cdab5732fb5f51e3ef1af116f1458f3abd4fb2ab1fbfaf24595cb0289b5b",
+      "corrections": [
+        {
+          "date": "2025-02-28",
+          "capKrw": 3433423333075,
+          "priceMethod": "last3_avg_12m",
+          "proofId": "gangseo-revision-2765/2025-02-28",
+          "pricedHouseholds": 2535,
+          "totalHouseholds": 2603,
+          "scopeKey": "e4ca16a364ecdc0deabc23016b393d0a4f8392964e6bcadcaa84016f14c95414",
+          "previousCapKrw": 3363450000797,
+          "source": "historical-correction"
+        },
+        {
+          "date": "2025-04-30",
+          "capKrw": 3426350333825,
+          "priceMethod": "last3_avg_12m",
+          "proofId": "gangseo-revision-2765/2025-04-30",
+          "pricedHouseholds": 2535,
+          "totalHouseholds": 2603,
+          "scopeKey": "e4ca16a364ecdc0deabc23016b393d0a4f8392964e6bcadcaa84016f14c95414",
+          "previousCapKrw": 3363450000797,
+          "source": "historical-correction"
+        },
+        {
+          "date": "2025-05-31",
+          "capKrw": 3425488333463,
+          "priceMethod": "last3_avg_12m",
+          "proofId": "gangseo-revision-2765/2025-05-31",
+          "pricedHouseholds": 2535,
+          "totalHouseholds": 2603,
+          "scopeKey": "e4ca16a364ecdc0deabc23016b393d0a4f8392964e6bcadcaa84016f14c95414",
+          "previousCapKrw": 3363450000797,
+          "source": "historical-correction"
+        }
+      ],
+      "pendingCorrections": [
+        {
+          "date": "2025-03-31",
+          "previousCapKrw": 3363450000797,
+          "proofId": "gangseo-revision-2765/2025-03-31",
+          "publicReason": "3월 19일 같은 면적에서 서로 다른 가격의 거래가 2건 있었어요. 어느 거래를 계산에 넣어야 하는지 확인할 수 없어 이달 시총을 비워 뒀어요."
+        }
+      ]
+    }
+  }
+}

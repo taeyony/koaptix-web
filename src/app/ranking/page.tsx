@@ -6,8 +6,10 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { getPublicPageBoard, PUBLIC_SITE_ORIGIN, publicRegionLabel } from "../../lib/koaptix/publicPageData";
 import { formatKrwCompact } from "../../lib/formatters";
+import { complexDirectoryHref, publishedDirectoryHref } from "../../lib/koaptix/regionComplexDirectory";
 import { parseComparisonIds, isComparisonDate } from "../../lib/koaptix/complexShare";
 import { buildComparisonMetadata } from "../../lib/koaptix/metadata";
 
@@ -19,7 +21,6 @@ import type { RankingItem } from "../../lib/koaptix/types";
 
 import { RankingBoardClient } from "../../components/home/RankingBoardClient";
 import { LAUNCH_COPY } from "../../components/home/BetaDisclosure";
-import { ThemeToggle } from "../../components/home/ThemeToggle";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -62,8 +63,8 @@ export async function generateMetadata({ searchParams }: { searchParams?: Promis
     if (comparison) return comparison;
   }
   const label = publicRegionLabel(scope.requestedUniverseCode);
-  const filtered = Object.keys(params ?? {}).some(key => key !== "universe");
-  const canonical = scope.requestedUniverseCode === DEFAULT_UNIVERSE_CODE ? "/ranking" : `/ranking?${new URLSearchParams({ universe: scope.requestedUniverseCode })}`;
+  const filtered = Object.keys(params ?? {}).some(key => key !== "universe" && !(key === "view" && params?.view === "published"));
+  const canonical = scope.requestedUniverseCode === DEFAULT_UNIVERSE_CODE ? "/ranking" : publishedDirectoryHref({universe: scope.requestedUniverseCode});
   const title = `${label} 아파트 시가총액 순위 | KOAPTIX`;
   const description = `${label}에서 공개된 아파트의 단지 전체 추정 시가총액과 순위를 살펴보세요. 기준일과 포함 범위를 함께 안내합니다. 집 한 채의 가격이나 투자 추천이 아닙니다.`;
   return { metadataBase: new URL(PUBLIC_SITE_ORIGIN), title, description,
@@ -105,11 +106,13 @@ export default async function RankingPage({
     pickSingleParam(resolvedSearchParams?.q)?.trim() ?? "";
   const initialComplexId =
     pickSingleParam(resolvedSearchParams?.complexId)?.trim() || null;
-
-  const homeHref =
-    universeCode === DEFAULT_UNIVERSE_CODE
-      ? "/"
-      : `/?universe=${encodeURIComponent(universeCode)}`;
+  const param = (key: string) => pickSingleParam(resolvedSearchParams?.[key])?.trim();
+  // Shared details, comparisons and saved ranking filters intentionally open the published board.
+  const publishedIntent = ["published", "watchlist"].includes(param("view") ?? "") ||
+    ["complexId", "compare", "compareWith", "comparisonDate", "comparisonEvent", "movement", "sort", "tier"].some(key => Boolean(param(key)));
+  if (!universeUnavailable && !publishedIntent && (universeCode !== DEFAULT_UNIVERSE_CODE || initialSearchQuery || param("district"))) {
+    redirect(complexDirectoryHref({universe:universeCode, district:param("district"), q:initialSearchQuery, asOf:param("asOf")}));
+  }
 
   // Keep the ranking HTML shell lightweight; the client board keeps the TOP1000
   // contract by fetching the full payload through /api/ranking after hydration.
@@ -135,24 +138,17 @@ export default async function RankingPage({
             <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2">
               <div className="min-w-0 max-w-full">
                 <h1 className="ko-section-title mt-1 break-words text-section font-bold tracking-heading text-white [overflow-wrap:break-word] sm:text-xl lg:text-2xl">
-                  전체 아파트 순위
+                  아파트 공표 순위
                 </h1>
 
               </div>
 
               <div className="flex shrink-0 items-center gap-2">
-                <ThemeToggle />
-                {/* 🚨 지차장 지시 D: 홈으로 돌아갈 때 현재 유니버스를 유지하는 링크로 교체 */}
-                <Link
-                  href={homeHref}
-                  className="shrink-0 whitespace-nowrap rounded-lg border border-slate-700 px-2.5 py-2 text-xs uppercase tracking-label text-slate-300 transition hover:border-cyan-400/40 hover:text-cyan-300"
-                >
-                  홈으로
-                </Link>
+                <Link href="/ranking/eligible" className="text-sm underline">전국 적격 단지 검색</Link>
               </div>
               <div className="col-span-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-caption">
                 <span className="font-semibold text-accent">공개 테스트 중</span>
-                <p className="text-muted">단지 전체의 추정 가치 · 공개 대상 최대 1,000개</p>
+                <p className="text-muted">선택한 권역에서 시가총액을 공표한 단지 · 최대 1,000곳</p>
               </div>
             </div>
           </div>
@@ -165,6 +161,7 @@ export default async function RankingPage({
             }
           >
             <RankingBoardClient
+              key={universeCode}
               items={items}
               initialUniverseCode={universeCode}
               title="공개 랭킹"

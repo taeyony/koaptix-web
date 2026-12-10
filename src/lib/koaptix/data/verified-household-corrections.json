@@ -1,0 +1,98 @@
+{
+  "4554": {
+    "name": "도곡렉슬",
+    "location": "서울특별시 강남구 도곡동",
+    "before": 2150,
+    "after": 3002,
+    "asOf": "2026-12-09",
+    "postSha256": "401c21f90860cc606f07d6e5089192c77c5922bb2dde9f3b1212b6ce490cfdad"
+  },
+  "4216": {
+    "name": "반포자이",
+    "location": "서울특별시 서초구 반포동",
+    "before": 3213,
+    "after": 3410,
+    "asOf": "2026-12-09",
+    "postSha256": "9c79f69287692b8fd80434e50206a2375ff9a0aa6191e6988449a3d9b09cac29"
+  },
+  "3844": {
+    "name": "상도역롯데캐슬파크엘",
+    "location": "서울특별시 동작구 상도동",
+    "before": 763,
+    "after": 950,
+    "asOf": "2026-12-09",
+    "postSha256": "94b83dc6ff68c862595ffe6ff79fae1bf577195bdd500b6aa3ea63d085a69fe3"
+  },
+  "3530": {
+    "name": "e편한세상영등포아델포레",
+    "location": "서울특별시 영등포구 대림동",
+    "before": 577,
+    "after": 859,
+    "asOf": "2026-12-09",
+    "postSha256": "beca5df688f0100533300067e0f3bcc7f10d7f417c20b2bcca684cb358374f94"
+  },
+  "1492": {
+    "name": "롯데캐슬루나",
+    "location": "서울특별시 노원구 월계동",
+    "before": 680,
+    "after": 850,
+    "asOf": "2026-12-09",
+    "postSha256": "6f509a67dc6c6d0b4d60225f21b4d7eb3c4954d87ad5052ba4ca9cf0e4f3ed85"
+  },
+  "1195": {
+    "name": "래미안수유",
+    "location": "서울특별시 강북구 수유동",
+    "before": 316,
+    "after": 510,
+    "asOf": "2026-12-09",
+    "postSha256": "42b39c9b8e3a4f175d53894c113f2f1898d72e564b9e1ddf6275afe37ae9ea46"
+  },
+  "271829": {
+    "name": "e편한세상서산테크노밸리",
+    "location": "충청남도 서산시 성연면 왕정리",
+    "before": 344,
+    "after": 568,
+    "asOf": "2026-12-09",
+    "postSha256": "1110a9821cc188f242e7da68d4ff960b4fc9646e96641c9e419758a86f5921c4"
+  },
+  "2764": {
+    "name": "강서한강자이",
+    "location": "서울특별시 강서구 가양동",
+    "before": 508,
+    "after": 790,
+    "asOf": "2026-12-09",
+    "postSha256": "1d7d221e7186da054d8b1e921b163db0a506f43f40022bdc2b000d4fda663d55"
+  },
+  "2882": {
+    "name": "마곡엠밸리5단지",
+    "location": "서울특별시 강서구 마곡동",
+    "before": 442,
+    "after": 439,
+    "asOf": "2026-12-09",
+    "postSha256": "ad032b1f07da040e9121c3ec07ef32f79e937379a8397d19eed4e7b0f1540116"
+  },
+  "3983": {
+    "name": "동부",
+    "location": "서울특별시 관악구 신림동",
+    "before": 688,
+    "after": 592,
+    "asOf": "2026-12-09",
+    "postSha256": "62cd93ca678ab28a9fa0ee43d1859fadc5bf61a72153cce69bd59f2c4f88cf0d"
+  },
+  "4381": {
+    "name": "신반포자이",
+    "location": "서울특별시 서초구 잠원동",
+    "before": 602,
+    "after": 607,
+    "asOf": "2026-12-09",
+    "postSha256": "d2915fa7fb8ad8c436ac002bab5d4709f956a9af81cb9bfd02cf253bf8d689ff"
+  },
+  "193023": {
+    "name": "수락리버시티1단지",
+    "location": "경기도 의정부시 장암동",
+    "before": 687,
+    "after": 680,
+    "asOf": "2026-12-09",
+    "postSha256": "67df7e4df6b427dacb92c79d146cf46903bc74f955510ef8c41a09370e1ba525"
+  }
+}

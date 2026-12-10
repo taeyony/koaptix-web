@@ -1,5 +1,14 @@
 "use client";
+import { PriceOrigin } from "./PriceOrigin";
+import { useReleaseState } from "../../hooks/useReleaseState";
+import { formatMarketCapKrw } from "../../lib/formatters";
 import { SearchProgress } from "./SearchProgress";
+import { currentRankingWeek } from "../../lib/koaptix/weeklyFreshness";
+import { getWeeklyReferenceChange, weeklyReferenceSnapshotDate } from "../../lib/koaptix/weeklyReferenceChange";
+import { projectValuationTrend } from "../../lib/koaptix/valuationTrendPresentation";
+import { projectScopedMonthlyReference } from "../../lib/koaptix/scopedReferenceChart";
+import { projectPublishedChart } from "../../lib/koaptix/publishedChartSelection";
+import { WeeklyReferenceChange } from "./WeeklyReferenceChange";
 
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
@@ -20,7 +29,9 @@ import { KOAPTIX_OFFICIAL_BASE_DATE } from "../../types/koaptix";
 import { commonRankDelta, commonRankTransition, needsMarketCapReview } from "../../lib/koaptix/weeklyRankComparison";
 import { publicComplexName } from "../../lib/koaptix/rankingPresentation";
 import { publicDetailMetrics } from "../../lib/koaptix/complexDetail";
+import { getPhaseHouseholdDisplay, phaseHouseholdSource } from "../../lib/koaptix/phaseHouseholdDisplay";
 import { MyHomeActions } from "./MyHomeActions";
+import { LatestVerifiedSaleClient } from "./LatestVerifiedSaleClient";
 import { getComparisonStartPath, publicRankScopeLabel } from "../../lib/koaptix/comparisonFacts";
 
 const ComplexHistoryMiniChart = dynamic(
@@ -63,27 +74,10 @@ type ChartState = {
 };
 
 const CHART_PERIODS: Array<{ value: ComplexChartPeriod; label: string; description: string }> = [
-  { value: "weekly", label: "주", description: "각 주의 마지막 확인 값" },
-  { value: "monthly", label: "월", description: "각 월의 마지막 확인 값" },
-  { value: "yearly", label: "년", description: "각 연도의 마지막 확인 값" },
+  { value: "weekly", label: "주", description: "각 주의 마지막 기준일" },
+  { value: "monthly", label: "월", description: "각 월의 마지막 기준일" },
+  { value: "yearly", label: "년", description: "각 연도의 마지막 기준일" },
 ];
-
-function formatMarketCapKrw(value: number): string {
-  if (!Number.isFinite(value) || value <= 0) return "-";
-  const TRILLION = 1_000_000_000_000;
-  const HUNDRED_MILLION = 100_000_000;
-  if (value >= TRILLION) {
-    const amount = value / TRILLION;
-    const digits = amount >= 100 ? 0 : amount >= 10 ? 1 : 2;
-    return `${amount.toFixed(digits)}조원`;
-  }
-  if (value >= HUNDRED_MILLION) {
-    const amount = value / HUNDRED_MILLION;
-    const digits = amount >= 100 ? 0 : amount >= 10 ? 1 : 2;
-    return `${amount.toFixed(digits)}억원`;
-  }
-  return `${new Intl.NumberFormat("ko-KR").format(value)}원`;
-}
 
 function formatSignedNumber(value: number): string {
   if (value > 0) return `+${new Intl.NumberFormat("ko-KR").format(value)}`;
@@ -149,11 +143,17 @@ function Metric({
   value,
   tone,
   date,
+  fromDate,
+  note,
+  origin,
 }: {
   label: string;
   value: string;
   tone?: string;
   date?: string;
+  fromDate?: string;
+  note?: string;
+  origin?: React.ReactNode;
 }) {
   return (
     <div className="rounded-2xl border border-white/8 bg-white/[0.03] p-3 sm:p-4">
@@ -163,7 +163,14 @@ function Metric({
       <p className={`mt-1 text-base font-semibold tabular-nums sm:text-lg ${tone ?? ""}`}>
         {value}
       </p>
-      {date ? <p className="mt-2 text-caption text-muted"><time dateTime={date}>{date}</time> 기준</p> : null}
+      {origin}
+      {date && <p className="mt-2 text-caption text-muted">
+        {fromDate ? <>
+          비교 기간 <time className="whitespace-nowrap" dateTime={fromDate}>{fromDate}</time>{" "}
+          <span className="whitespace-nowrap">→ <time dateTime={date}>{date}</time></span>
+        </> : <><time dateTime={date}>{date}</time> 기준</>}
+      </p>}
+      {note && <p className="mt-2 text-caption text-muted">{note}</p>}
     </div>
   );
 }
@@ -193,7 +200,20 @@ function ShareIcon() {
   );
 }
 
-export function ComplexDetailSheet({
+export function ComplexDetailSheet(props: ComplexDetailSheetProps) {
+  if (!props.open) return null;
+  const item = props.item;
+  const publication = item && "publication_event_id" in item ? item : props.detail?.publication;
+  const session = JSON.stringify([props.complexId ?? item?.complexId ?? props.detail?.complexId,
+    item?.universeCode ?? item?.universe_code ?? props.detail?.publication.universe_code,
+    item?.snapshotDate ?? props.detail?.publication.snapshot_date, publication?.publication_event_id,
+    publication && "generation_id" in publication ? publication.generation_id : null,
+    publication && "publication_version" in publication ? publication.publication_version : null,
+    publication && "published_at" in publication ? publication.published_at : null]);
+  return <OpenComplexDetailSheet key={session} {...props} />;
+}
+
+function OpenComplexDetailSheet({
   open,
   complexId: fallbackComplexId,
   item,
@@ -212,19 +232,43 @@ export function ComplexDetailSheet({
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [chartState, setChartState] = useState<ChartState | null>(null);
-  const [chartPeriod, setChartPeriod] = useState<ComplexChartPeriod>("weekly");
-  const [chartSource, setChartSource] = useState<"reference" | "published">("reference");
+  const activeComplexId = item?.complexId ?? detail?.complexId ?? fallbackComplexId ?? null;
+  const rankUniverseCode = item ? item.universeCode ?? item.universe_code : detail?.publication.universe_code;
+  const regionalSnapshot = item?.snapshotDate ?? detail?.publication.snapshot_date;
+  const olderRegionalEdition = !!rankUniverseCode && rankUniverseCode !== "KOREA_ALL" &&
+    !!regionalSnapshot && regionalSnapshot < weeklyReferenceSnapshotDate;
+  const detailKey = "detail:" + (activeComplexId ?? "");
+  const [chartPeriod, setChartPeriod] = useReleaseState<ComplexChartPeriod>(detailKey + ":period", olderRegionalEdition ? "monthly" : "weekly",
+    v => v === "weekly" || v === "monthly" || v === "yearly");
+  const [chartSource, setChartSource] = useReleaseState<"reference" | "published">(detailKey + ":source", "reference",
+    v => v === "reference" || v === "published");
+  // Finish the initial reference check even if the visitor selects published
+  // history before it returns. Both views use the same verified header.
+  const [headerUpdate, setHeaderUpdate] = useState<(Pick<NonNullable<ComplexChartRange["referenceUpdate"]>, "calculationDate" | "value" | "partialDates" | "valuationScopes"> & { latestUnconfirmed?: string }) | null>();
+  const requestedSource = headerUpdate === undefined ? "reference" : chartSource;
 
   const chartAbortRef = useRef<AbortController | null>(null);
   const chartCacheRef = useRef<Record<string, { points: HistoryChartPoint[]; range: ComplexChartRange }>>({});
-  const activeComplexId =
-    item?.complexId ?? detail?.complexId ?? fallbackComplexId ?? null;
   const chartComplexId = item?.complexId ?? detail?.complexId ?? null;
   const matchingChart = chartState?.complexId === chartComplexId && chartState.period === chartPeriod && chartState.source === chartSource
     ? chartState
     : null;
-  const chartData = matchingChart?.points ?? [];
   const chartRange = matchingChart?.range ?? null;
+  const displayedChartSource = chartRange?.referenceUnavailable ? "published" : chartSource;
+  const selectedPublication = item && "publication_event_id" in item ? {
+    complexId: item.complexId, marketCapKrw: item.marketCapKrw, snapshotDate: item.snapshotDate,
+    universeCode: item.universeCode ?? item.universe_code, identity: item,
+  } : detail && (!item || (item.complexId === detail.complexId && item.snapshotDate === detail.publication.snapshot_date &&
+    rankUniverseCode === detail.publication.universe_code)) ? {
+    complexId: detail.complexId, marketCapKrw: detail.marketCapKrw, snapshotDate: detail.publication.snapshot_date,
+    universeCode: detail.publication.universe_code, identity: detail.publication,
+  } : undefined;
+  const publishedChart = matchingChart && chartRange && !chartRange.localOnly && displayedChartSource === "published" &&
+    chartRange.basis !== "reference" && selectedPublication && chartComplexId && rankUniverseCode
+    ? projectPublishedChart(matchingChart.points, chartPeriod, selectedPublication, chartComplexId, rankUniverseCode, chartRange.publishedArchiveAnchor) : undefined;
+  const publicationCalendar = chartRange?.publicationCalendar && (!publishedChart || rankUniverseCode === "GWANGJU_ALL")
+    ? chartRange.publicationCalendar : undefined;
+  const chartData = publishedChart?.points ?? matchingChart?.points ?? [];
   const chartLoading = chartComplexId != null && (matchingChart?.loading ?? true);
   const chartError = matchingChart?.error ?? null;
 
@@ -265,7 +309,7 @@ export function ComplexDetailSheet({
 
     const complexId = chartComplexId;
     const period = chartPeriod;
-    const source = chartSource;
+    const source = requestedSource;
     const localReview = process.env.NODE_ENV === "development"
       && source === "reference"
       && new URLSearchParams(window.location.search).get("historyReview") === "restored";
@@ -282,12 +326,18 @@ export function ComplexDetailSheet({
     chartAbortRef.current?.abort();
     const controller = new AbortController();
     chartAbortRef.current = controller;
+    const timeout = window.setTimeout(() => {
+      controller.abort();
+      if (source === "reference") setHeaderUpdate(previous => previous ?? null);
+      setChartState({ complexId, period, source, points: [], range: null, loading: false, error: "시총 이력 응답 시간 초과" });
+    }, 15_000);
 
     setChartState({ complexId, period, source, points: [], range: null, loading: true, error: null });
 
     (async () => {
       const response = await fetch(
-        `/api/complex-history?complexId=${encodeURIComponent(complexId)}&mode=${period}&range=since-base${localReview ? "&review=restored" : source === "reference" ? "&source=reference" : ""}`,
+        `/api/complex-history?complexId=${encodeURIComponent(complexId)}&mode=${period}&range=since-base${localReview ? "&review=restored" : source === "reference" ? "&source=reference" :
+          "&source=published&universe=" + encodeURIComponent(rankUniverseCode ?? "KOREA_ALL") + (regionalSnapshot ? "&asOf=" + encodeURIComponent(regionalSnapshot) : "")}`,
         { method: "GET", signal: controller.signal, cache: "no-store" }
       );
       const payload = await response.json();
@@ -306,12 +356,24 @@ export function ComplexDetailSheet({
           ? range.basis === "reference" || (range.basis === "published" && range.referenceUnavailable === true)
           : range.basis == null || range.basis === "published";
       if (!expectedBasis) throw new Error("Chart history source does not match the request");
+      if (range.basis === "reference" && !range.valuationHistory) throw new Error("Unified valuation history unavailable");
+      if (source === "reference") {
+        const latest = range.valuationHistory?.recentObservations.at(-1);
+        const latestEntry = range.valuationHistory?.latestEntry;
+        setHeaderUpdate(latest ? {
+          calculationDate: latest.snapshotDate, value: latest.value,
+          latestUnconfirmed: latestEntry && latestEntry.status !== "confirmed" ? latestEntry.date : undefined,
+          partialDates: range.referenceUpdate?.partialDates ?? [],
+          valuationScopes: range.referenceUpdate?.valuationScopes ?? (range.publishedAnchorScope ? [range.publishedAnchorScope] : undefined),
+        } : null);
+      }
 
       if (localReview || source === "published") chartCacheRef.current[cacheKey] = { points: nextData, range };
-      setChartState({ complexId, period, source, points: nextData, range, loading: false, error: null });
+      setChartState({ complexId, period, source, points: range.valuationHistory?.points ?? nextData, range, loading: false, error: null });
     })()
       .catch((fetchError) => {
         if (controller.signal.aborted) return;
+        if (source === "reference") setHeaderUpdate(previous => previous ?? null);
         setChartState({
           complexId,
           period,
@@ -321,10 +383,13 @@ export function ComplexDetailSheet({
           loading: false,
           error: fetchError instanceof Error ? fetchError.message : "히스토리 차트를 불러오지 못했다.",
         });
-      });
+      }).finally(() => window.clearTimeout(timeout));
 
-    return () => controller.abort();
-  }, [open, chartComplexId, chartPeriod, chartSource]);
+    return () => {
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [open, chartComplexId, chartPeriod, requestedSource]);
 
   async function handleShare(copyOnly = false) {
     if (!activeComplexId || typeof window === "undefined") return;
@@ -407,7 +472,8 @@ export function ComplexDetailSheet({
               </div>
             </div>
 
-            <div className="min-h-0 overflow-y-auto px-4 pb-6 pt-4 sm:px-5">
+            <div data-release-scroll={detailKey} className="min-h-0 overflow-y-auto px-4 pb-6 pt-4 sm:px-5">
+              {activeComplexId && <LatestVerifiedSaleClient complexId={activeComplexId} />}
               {error ? (
                 <div className="rounded-2xl border border-rose-400/20 bg-rose-400/10 px-4 py-4 text-sm text-rose-200">
                   {error}
@@ -444,13 +510,68 @@ export function ComplexDetailSheet({
   const displayRankDelta7d = usesCommonComparison && item ? commonRankDelta(item) : weeklyComparisonAvailable
     ? rankDelta7d ?? null
     : null;
-  const displayMarketCapDelta7d = marketCapDelta7d ?? null;
-  const displayMarketCapDeltaPct7d = marketCapDeltaPct7d ?? null;
   const snapshotDate = item ? item.snapshotDate : detail?.publication.snapshot_date;
-  const rankUniverseCode = item ? item.universeCode ?? item.universe_code : detail?.publication.universe_code;
+  const exactWeek = Boolean(currentRankingWeek(snapshotDate) && snapshotDate && historySnapshotDate &&
+    Date.parse(snapshotDate) - Date.parse(historySnapshotDate) === 7 * 86_400_000);
+  const displayMarketCapDelta7d = exactWeek && Number.isFinite(marketCapDelta7d) ? marketCapDelta7d ?? null : null;
+  const displayMarketCapDeltaPct7d = exactWeek && Number.isFinite(marketCapDeltaPct7d) ? marketCapDeltaPct7d ?? null : null;
+  const fresh = currentRankingWeek(snapshotDate);
+  const hasWeeklyCap = fresh && (displayMarketCapDelta7d !== null || displayMarketCapDeltaPct7d !== null);
+  const unified = chartRange?.valuationHistory;
+  const trendEdition = item && "generation_id" in item && "publication_version" in item ? item : detail?.publication;
+  const historicalAnchor = chartRange?.reviewedNationalAnchor;
+  const showScopedMonthly = chartPeriod === "monthly" && !!chartRange?.reviewedNationalAnchor;
+  const chartTrend = showScopedMonthly && chartComplexId && chartRange ? projectScopedMonthlyReference(chartComplexId, chartRange)
+    : unified && chartComplexId && chartRange?.basis === "reference" ? projectValuationTrend({
+    complexId: chartComplexId, basis: chartRange.basis, period: chartPeriod, history: unified,
+    generationId: historicalAnchor?.generationId ?? (typeof trendEdition?.generation_id === "string" ? trendEdition.generation_id : undefined),
+    publicationVersion: historicalAnchor?.publicationVersion ?? (typeof trendEdition?.publication_version === "number" ? trendEdition.publication_version : undefined),
+    snapshotDate: historicalAnchor?.snapshotDate ?? snapshotDate, anchorKrw: historicalAnchor ? historicalAnchor.marketCapKrw : marketCap,
+  }) : undefined;
+  const chartNationalAnchor = historicalAnchor && (rankUniverseCode !== "KOREA_ALL" || historicalAnchor.snapshotDate !== snapshotDate)
+    ? historicalAnchor : undefined;
+  const observations = unified?.recentObservations ?? chartRange?.recentObservations;
+  const last = observations?.at(-1);
+  const prior = last && last.snapshotDate === snapshotDate && last.value === marketCap &&
+    chartRange?.basis !== "restored-local-review" ? observations?.at(-2) : undefined;
+  const reference = chartRange?.basis === "reference";
+  const monthlyRate = reference && unified?.continuousMonthEnds && prior && last
+    ? (last.value - prior.value) / prior.value * 100 : null;
+  const priorLabel = reference ? "이전 추정 시총" : "이전 공개 시총";
+  const tradeHistory = reference ? chartRange?.tradeHistory : undefined;
+  const referenceUpdate = reference ? chartRange?.referenceUpdate : undefined;
+  const valuationScopes = referenceUpdate?.valuationScopes ?? (chartRange?.publishedAnchorScope ? [chartRange.publishedAnchorScope] : undefined);
+  const headerScope = headerUpdate?.valuationScopes?.find(scope => scope.dates.includes(headerUpdate.calculationDate));
+  const rankDateScope = snapshotDate ? valuationScopes?.find(scope => scope.dates.includes(snapshotDate)) : undefined;
+  const displayedPeriods = chartTrend?.periodEntries ?? unified?.periodEntries;
+  const latestPeriod = displayedPeriods?.at(-1);
+  const chartStart = publishedChart ? chartData[0]?.snapshotDate : displayedPeriods ? displayedPeriods[0]?.date : chartRange?.availableFrom;
+  const chartEnd = publishedChart ? publishedChart.publication.snapshot_date : displayedPeriods ? latestPeriod?.date : chartRange?.availableTo;
+  const shownPoints = chartTrend?.points ?? chartData;
+  const firstAmountDate = shownPoints[0]?.snapshotDate;
+  const leadingEmptyCount = firstAmountDate && displayedPeriods
+    ? displayedPeriods.filter(entry => entry.date < firstAmountDate && entry.value === null).length : 0;
+  const confirmedThrough = displayedPeriods ? shownPoints.at(-1)?.snapshotDate : chartEnd;
+  const latestIsPartial = confirmedThrough && referenceUpdate?.partialDates.includes(confirmedThrough);
+  const week = tradeHistory?.week;
+  const referenceWeek = fresh && getWeeklyReferenceChange(item ?? (detail ? {
+    ...detail.publication, complexId: detail.complexId, marketCapKrw: detail.marketCapKrw,
+    snapshotDate: detail.publication.snapshot_date,
+  } : null));
+  const chartWeek = week && week.date === snapshotDate && week.value === marketCap && week.previousValue > 0 ? week : null;
+  // For the audited national board an unverified edition must not recover a cached chart comparison.
+  const tradeWeek = rankUniverseCode === "KOREA_ALL" && snapshotDate === weeklyReferenceSnapshotDate ? referenceWeek : chartWeek;
+  const publishedAt = item && "published_at" in item ? item.published_at :
+    detail?.complexId === activeComplexId && detail.publication.snapshot_date === snapshotDate ? detail.publication.published_at : null;
+  const publicationDay = typeof publishedAt === "string" && Number.isFinite(Date.parse(publishedAt))
+    ? new Date(Date.parse(publishedAt) + 9 * 3_600_000).toISOString().slice(0, 10) : null;
   const universeCode = rankUniverseCode ?? "KOREA_ALL";
   const canCompare = Boolean(item && getComparisonStartPath(item));
   const householdCount = detail?.householdCount ?? item?.households ?? null;
+  const phase = getPhaseHouseholdDisplay(activeComplexId, sourceName, {
+    snapshotDate, marketCap, households: item?.households ?? householdCount, universeCode: rankUniverseCode,
+    publication: item && "publication_event_id" in item ? item : detail?.publication,
+  });
   const approvalYear = detail?.approvalYear ?? item?.buildYear ?? null;
   const ageYears = detail?.ageYears ?? item?.ageYears ?? null;
 
@@ -485,7 +606,8 @@ export function ComplexDetailSheet({
                 <p className="mt-1 truncate text-sm text-white/50 sm:text-control">
                   {location}
                 </p>
-                {snapshotDate ? <p className="mt-1 text-caption text-muted">{publicRankScopeLabel(rankUniverseCode)} · {snapshotDate} 기준</p> : null}
+                {snapshotDate ? <p className="mt-1 text-caption text-muted">{publicRankScopeLabel(rankUniverseCode)} · 순위 기준일 <time dateTime={snapshotDate}>{snapshotDate}</time>{publicationDay && <> · 공표일 <time dateTime={publicationDay}>{publicationDay}</time></>}</p> : null}
+                {headerUpdate && <p className="mt-1 text-caption font-semibold text-accent">단지 추정 시가총액 {formatMarketCapKrw(headerUpdate.value)} · <time dateTime={headerUpdate.calculationDate}>{headerUpdate.calculationDate}</time>{headerUpdate.partialDates.includes(headerUpdate.calculationDate) && " (월중)"}{headerScope && <> · {headerScope.label} {formatCount(headerScope.households)}</>}{headerUpdate.latestUnconfirmed && <span className="block font-normal text-muted">최근 기준일 {headerUpdate.latestUnconfirmed}의 시총은 확인되지 않았어요.</span>}</p>}
 
                 {tierBadges.length > 0 ? (
                   <div className="mt-3 flex flex-wrap gap-2">
@@ -531,10 +653,11 @@ export function ComplexDetailSheet({
             </div>
           </div>
 
-          <div className="min-h-0 overflow-y-auto px-4 pb-6 pt-4 sm:px-5">
+          <div data-release-scroll={detailKey} className="min-h-0 overflow-y-auto px-4 pb-6 pt-4 sm:px-5">
+
             {error ? (
               <div className="mb-4 rounded-2xl border border-rose-400/20 bg-rose-400/10 px-4 py-3 text-sm text-rose-200">
-                {error}{item ? " 아래 순위와 시총은 현재 보고 있던 공개 기록이에요." : ""}
+                {error}{item ? " 아래 순위와 시총은 보고 있던 기준일의 공개 기록이에요." : ""}
               </div>
             ) : null}
 
@@ -555,9 +678,12 @@ export function ComplexDetailSheet({
                 value={rank != null ? `#${formatPlainNumber(rank)}` : "-"}
                 date={snapshotDate}
               />
-              <Metric label="추정 시가총액" value={formatMarketCapKrw(marketCap)} />
-              <Metric
-                label={usesCommonComparison ? "기록 간 순위 · 공통 단지 내" : "공표 순위 차이"}
+              <Metric label={headerUpdate || phase?.publishedScope ? "순위 기준일 추정 시가총액" : "추정 시가총액"} value={formatMarketCapKrw(marketCap)} origin={marketCap > 0 && (item || detail) ? <PriceOrigin row={(item ?? detail)!} /> : null}
+                date={snapshotDate}
+                note={phase?.publishedScope ? `당시 시총 계산 세대수 · ${phase.publishedScope}` : undefined} />
+              <Metric label="세대수" value={householdCount ? formatPlainNumber(householdCount)+"세대" : "확인 중"} />
+              {fresh && <Metric
+                label={usesCommonComparison ? "공통 단지 순위 변화" : "공표 순위 차이"}
                 value={
                   displayRankDelta7d != null
                     ? formatRankDelta(displayRankDelta7d)
@@ -568,31 +694,30 @@ export function ComplexDetailSheet({
                     ? rankDeltaTone(displayRankDelta7d)
                     : "text-white/45"
                 }
-              />
-              <Metric
-                label="이번 주 시가총액 변화"
-                value={
-                  displayMarketCapDeltaPct7d != null
-                    ? formatPercent(displayMarketCapDeltaPct7d)
-                    : "비교 자료 확인 중"
-                }
-                tone={
-                  displayMarketCapDeltaPct7d != null
-                    ? momentumTone(displayMarketCapDeltaPct7d)
-                    : "text-white/45"
-                }
-              />
+              />}
+              {hasWeeklyCap ? <Metric label="7일 시총 변동"
+                fromDate={historySnapshotDate ?? undefined} date={snapshotDate}
+                tone={displayMarketCapDeltaPct7d != null ? momentumTone(displayMarketCapDeltaPct7d) : undefined}
+                value={displayMarketCapDeltaPct7d != null ? formatPercent(displayMarketCapDeltaPct7d) : `${formatSignedNumber(displayMarketCapDelta7d!)}원`} />
+                : referenceWeek ? <div className="rounded-2xl border border-white/8 bg-white/[0.03] p-3 sm:p-4"><WeeklyReferenceChange week={referenceWeek} /></div>
+                : fresh && tradeWeek ? <Metric label="7일 추정 시총 변동" value={formatPercent((tradeWeek.value - tradeWeek.previousValue) / tradeWeek.previousValue * 100)}
+                    fromDate={tradeWeek.previousDate} date={tradeWeek.date} />
+                : monthlyRate !== null && prior && last ? <Metric label="전월 말 대비 추정 시총 변동" value={formatPercent(monthlyRate)}
+                    fromDate={prior.snapshotDate} date={last.snapshotDate} />
+                : prior ? <Metric label={priorLabel} value={formatMarketCapKrw(prior.value)} date={prior.snapshotDate} />
+                : null}
             </div>
 
-            <p className="mt-3 text-caption text-muted">{usesCommonComparison && item ? `${commonRankTransition(item) ?? "공통 단지 비교 자료 없음"} · ${item.weeklyRankComparison?.previousSnapshotDate ?? "전주 확인 중"} → ${item.snapshotDate ?? "기준일 확인 중"}` : "공표 순위 차이는 포함 단지 구성 변경의 영향도 받아요. 공통 단지끼리 비교한 주간 순위와 다를 수 있어요."}</p>
-            {needsMarketCapReview({ marketCapDeltaPct7d: displayMarketCapDeltaPct7d }) ? <p className="mt-2 text-caption font-semibold text-muted">큰 시총 변동 · 거래 외에 세대수 등 계산 입력의 변화도 확인이 필요해요.</p> : null}
-            <section aria-label={chartRange?.basis === "reference" ? "다시 계산한 과거 시가총액" : chartRange?.basis === "restored-local-review" ? "시총 재구성 검토" : "공개 시총 이력"} className="mt-4 overflow-hidden rounded-2xl border border-[var(--ko-border)] bg-surface">
+            {activeComplexId && <LatestVerifiedSaleClient complexId={activeComplexId} />}
+            {fresh && <p className="mt-3 text-caption text-muted">{usesCommonComparison && item ? `${commonRankTransition(item) ?? "공통 단지 비교 자료 없음"} · ${item.weeklyRankComparison?.previousSnapshotDate ?? "전주 확인 중"} → ${item.snapshotDate ?? "기준일 확인 중"}` : "공표 순위 차이는 포함 단지 구성 변경의 영향도 받아요. 공통 단지끼리 비교한 주간 순위와 다를 수 있어요."}</p>}
+            {fresh && needsMarketCapReview({ marketCapDeltaPct7d: displayMarketCapDeltaPct7d }) ? <p className="mt-2 text-caption font-semibold text-muted">큰 시총 변동 · 거래 외에 세대수 등 계산 입력의 변화도 확인이 필요해요.</p> : null}
+            <section aria-label={chartRange?.basis === "reference" ? "단지 추정 시가총액 이력" : chartRange?.basis === "restored-local-review" ? "시총 재구성 검토" : "공개 시총 이력"} className="mt-4 overflow-hidden rounded-2xl border border-[var(--ko-border)] bg-surface">
               <div className="px-4 pb-3 pt-4 sm:px-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 flex-1 basis-80">
-                    <p className="text-caption font-semibold uppercase tracking-label text-accent">단지 전체의 추정 가치</p>
-                    <h4 className="mt-1 text-xl font-bold text-ink">시가총액, 얼마나 달라졌을까?</h4>
-                    <p className="mt-2 text-sm text-muted">{CHART_PERIODS.find((entry) => entry.value === chartPeriod)?.description}을 보여드려요. 점 하나는 거래 한 건이 아니라 해당 날짜의 시가총액이에요.</p>
+                    <h4 className="mt-1 text-xl font-bold text-ink">{chartRange?.basis === "restored-local-review" ? "검토용 시총" : displayedChartSource === "published" ? "당시 공개된 시총" : "단지 추정 시가총액"} · {{weekly:"주별 기록", monthly:"월간", yearly:"연간"}[chartPeriod]}</h4>
+                    <p className="mt-2 text-sm text-muted">{displayedChartSource === "published" ? "당시 순위 자료에 공개된 금액을 보여드려요." :
+                      `면적별 실거래 가격과 세대수로 추정한 금액이에요. 자료가 있는 ${{ weekly: "주", monthly: "달", yearly: "해" }[chartPeriod]}마다 마지막 기록을 보여드려요.`}</p>
                   </div>
                   <div role="group" aria-label="시총 차트 표시 단위" className="inline-flex shrink-0 gap-1 rounded-xl border border-[var(--ko-border)] p-1">
                     {CHART_PERIODS.map((entry) => (
@@ -608,38 +733,93 @@ export function ComplexDetailSheet({
                   </div>
                 </div>
                 <div role="group" aria-label="시총 이력 기준" className="mt-4 flex flex-wrap gap-2">
-                  {([{ value: "reference", label: "다시 계산한 과거 추이" }, { value: "published", label: "당시 공개된 기록" }] as const).map((entry) => (
-                    <button key={entry.value} type="button" aria-pressed={chartSource === entry.value} onClick={() => setChartSource(entry.value)}
-                      className={`min-h-11 rounded-lg border border-[var(--ko-border)] px-3 py-2 text-control font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ko-accent)] ${chartSource === entry.value ? "bg-[var(--ko-accent-soft)] text-accent" : "text-muted hover:bg-[var(--ko-accent-soft)]"}`}>{entry.label}</button>
+                  {([{ value: "reference", label: "추정 시총 추이" }, { value: "published", label: "당시 공개된 기록" }] as const).map((entry) => (
+                    <button key={entry.value} type="button" aria-pressed={displayedChartSource === entry.value}
+                      disabled={entry.value === "reference" && chartRange?.referenceUnavailable}
+                      onClick={() => {
+                        if (entry.value !== displayedChartSource) setChartSource(entry.value);
+                      }}
+                      className={`min-h-11 rounded-lg border border-[var(--ko-border)] px-3 py-2 text-control font-semibold disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ko-accent)] ${displayedChartSource === entry.value ? "bg-[var(--ko-accent-soft)] text-accent" : "text-muted hover:bg-[var(--ko-accent-soft)]"}`}>{entry.label}</button>
                   ))}
                 </div>
-                <p className="mt-2 text-caption text-muted">조회 시작: {KOAPTIX_OFFICIAL_BASE_DATE} 이후 · {chartLoading ? "이력을 확인하고 있습니다." : chartRange?.basis === "reference" ? "확인된 거래로 다시 계산한 참고 자료예요." : chartRange?.basis === "restored-local-review" ? "로컬 복구 검토 · 실사이트 미반영" : "당시에 저장해 공개한 값만 보여드려요."}</p>
-                {chartRange?.referenceUnavailable ? <p role="status" className="mt-3 text-caption text-[var(--ko-warning)]">과거 값을 다시 계산하는 데 필요한 확인이 끝나지 않아, 당시 공개된 기록을 보여드려요.</p> : null}
-                {chartRange?.basis === "restored-local-review" || chartRange?.basis === "reference" ? (
-                  <div role="status" className="mt-3 rounded-xl border border-[var(--ko-border)] bg-[var(--ko-accent-soft)] px-3 py-3 text-caption text-muted">
-                    <p className="font-semibold text-ink">{chartRange.basis === "reference" ? "과거 추이는 이렇게 계산했어요" : "과거 시총 재구성 검토"}</p>
-                    <p className="mt-1">{chartRange.sourceNote}</p>
-                    <p className="mt-1">거래·세대수 자료 확인일: {chartRange.sourceObservedAt?.slice(0, 10)} · 시작일과 월말에 계산한 값을 주·월·년 단위로 묶어 보여드려요. 주를 선택해도 계산하지 않은 날짜의 값이 새로 생기지는 않아요.</p>
-                    {(chartRange.excludedPointCount ?? 0) > 0 ? <p className="mt-1 text-[var(--ko-warning)]">계산 결과를 확인할 수 없는 {chartRange.excludedPointCount}개 날짜는 비워 두고, 그 사이를 선으로 잇지 않아요. 면적별 최근 12개월 거래가 3건 이상 있어야 가격을 계산하며, 가격을 계산할 수 있는 세대가 전체의 95%에 못 미치는 날짜 등은 표시하지 않아요.</p> : null}
-                    {chartRange.reviewBlockedReasons?.length ? <p className="mt-1 text-[var(--ko-warning)]">거래·세대수 자료나 현재 공개된 값과의 확인이 끝나지 않아, 다시 계산한 값은 보여드리지 않아요. 기존에 공개한 기록은 그대로 남아 있어요.</p> : null}
-                  </div>
-                ) : null}
-                {chartRange?.availableFrom && chartRange.availableTo ? (
+                {chartRange?.referenceUnavailable && <p role="status" className="mt-3 text-caption text-[var(--ko-warning)]">{chartRange.referenceHistoryMissing ? "이 단지의 과거 추정값이 확인되지 않아 당시 공개된 기록을 보여드려요." : "추정 이력을 현재 순위 자료와 대조할 수 없어 당시 공개된 기록을 보여드려요."}</p>}
+                {reference && <details className="mt-2 text-sm text-muted">
+                  <summary className="w-fit cursor-pointer py-2 font-semibold text-accent">계산 기준 보기</summary>
+                  <p>각 주·월·년에 자료가 있는 마지막 기준일을 표시해요. {chartTrend ? "원래 방식으로 계산하기 어려운 월말에는 실거래로 보정한 추정값을 구분해 표시해요. 계산에 포함된 세대 수는 달마다 달라질 수 있어요." : "그날 금액을 확정할 수 없으면 날짜만 남겨요."}</p>
+                  <p className="mt-1">복원된 월말 금액은 나중에 확인한 실거래 자료로 그달의 가치를 다시 계산한 추정값이에요. 당시 공개된 금액은 ‘당시 공개된 기록’에서 볼 수 있어요.</p>
+                  <p className="mt-1">두 점을 이은 선은 추정 가치의 변화를 보여줘요. 실제 매매대금이나 자금 유입액은 이 선으로 알 수 없어요.</p>
+                  <p className="mt-1"><a href="/methodology" className="underline underline-offset-4">시가총액 계산 방법</a></p>
+                </details>}
+                {chartRange?.basis === "restored-local-review" && <p role="status" className="mt-2 text-caption text-muted">로컬 검토 자료 · {chartRange.sourceNote}</p>}
+                {chartRange && chartStart && chartEnd ? (
                   <div className="mt-3 rounded-xl border border-[var(--ko-border)] px-3 py-2 text-caption text-muted">
-                    <p className="font-semibold text-ink">확인할 수 있는 기간: {chartRange.availableFrom} ~ {chartRange.availableTo}</p>
-                    {chartRange.availableFrom > chartRange.requestedStartDate ? (
-                      <p className="mt-1 text-[var(--ko-warning)]">{KOAPTIX_OFFICIAL_BASE_DATE}부터 첫 기록 전까지는 확인된 계산값이 없어 비워 두었어요. 조회 단위를 바꿔도 이 구간의 값은 표시되지 않아요.</p>
+                    {!chartRange.comparisonWindow && <p className="font-semibold text-ink">{displayedPeriods ? "조회한 기준일" : "자료 기간"} {chartStart} ~ {chartEnd}</p>}
+                    {publishedChart && <p data-published-chart-date={publishedChart.publication.snapshot_date}
+                      data-published-chart-scope={publishedChart.publication.universe_code} className="mt-1">
+                      마지막 점은 {publicRankScopeLabel(publishedChart.publication.universe_code)}에 공표된 금액이에요. 기준일 {publishedChart.publication.snapshot_date}
+                    </p>}
+                    {chartNationalAnchor ? (
+                      <p className="mt-1">{snapshotDate && <>{publicRankScopeLabel(rankUniverseCode).replace(/ 공개 순위$/, " 순위")} 기준일 {snapshotDate} · </>}차트 대조에 사용한 전국 순위 기준일 {chartNationalAnchor.snapshotDate}{confirmedThrough && <> · 마지막 시총 확인일 {confirmedThrough}{latestIsPartial && " (월중)"}</>}</p>
+                    ) : snapshotDate && (chartRange.comparisonWindow || snapshotDate !== confirmedThrough || confirmedThrough !== chartEnd) ? (
+                      <p className="mt-1">순위 기준일 {snapshotDate}{confirmedThrough && <> · {reference ? "마지막 시총 확인일" : "마지막 공개 기록일"} {confirmedThrough}{latestIsPartial && " (월중)"}</>}</p>
+                    ) : null}
+                    {latestPeriod?.value === null && <p className="mt-1">최근 기준일 {chartEnd} · {latestPeriod.status === "unrecorded" ? "시총 기록 없음" : "시총 미확정"}</p>}
+                    {reference && snapshotDate && selectedPublication && confirmedThrough && snapshotDate > confirmedThrough &&
+                      <button type="button" onClick={() => setChartSource("published")}
+                        className="min-h-11 text-left font-semibold text-accent underline underline-offset-4">{snapshotDate} 순위에 공표된 시총 보기</button>}
+                    {!chartRange.comparisonWindow && leadingEmptyCount > 0 && <p className="mt-1 text-[var(--ko-warning)]">첫 금액은 {firstAmountDate}에 확인돼요. 앞선 기준일 {leadingEmptyCount}개의 시총은 아직 확인할 수 없어요.</p>}
+                    {publicationCalendar ? (
+                      <details className="mt-2">
+                        <summary className="cursor-pointer font-semibold text-accent">저장 시점과 빈 날짜 보기</summary>
+                        <p className="mt-2">광주 공표 기록 대조 기간 {publicationCalendar.start} ~ {publicationCalendar.end} · 기준일 당일이나 다음 날 저장된 기록 {publicationCalendar.timelyDays}일</p>
+                        <p className="mt-1">사후 저장된 기준일 {publicationCalendar.lateDates.length}일 · {publicationCalendar.lateDates.join(", ") || "없음"}</p>
+                        <p className="mt-1">공표 기록이 없는 날 {publicationCalendar.missingDates.length}일 · {publicationCalendar.missingDates.join(", ") || "없음"}</p>
+                      </details>
+                    ) : !displayedPeriods && chartStart > chartRange.requestedStartDate ? (
+                      <p className="mt-1 text-muted">조회 시작일은 {chartRange.requestedStartDate}이고, 첫 기록은 {chartStart}에 있어요.</p>
                     ) : null}
                   </div>
                 ) : null}
               </div>
               <div className="px-3 pb-4 sm:px-4">
+                {!chartLoading && !chartError && valuationScopes?.length ? (
+                  <aside aria-label="단지 참고 시총 계산 범위" className="mb-3 rounded-xl border border-[var(--ko-border)] bg-[var(--ko-accent-soft)] p-3 text-sm text-ink">
+                    <h4 className="font-semibold">{valuationScopes.length > 1 ? "시총에 포함된 세대가 달라졌어요" : "여러 단지의 세대수가 포함된 시총이에요"}</h4>
+                    <dl className="mt-2 space-y-1">
+                      {valuationScopes.map(scope => (
+                        <div key={scope.dates[0]} className="flex flex-wrap items-baseline gap-x-3">
+                          <dt className="text-caption tabular-nums text-muted">
+                            {scope.dates.length <= 3 ? scope.dates.join(" · ") : (
+                              <details>
+                                <summary className="cursor-pointer">{scope.dates[0]} ~ {scope.dates.at(-1)} 중 {scope.dates.length}개 기준일</summary>
+                                <p className="mt-1">{scope.dates.join(" · ")}</p>
+                              </details>
+                            )}
+                          </dt>
+                          <dd className="font-semibold">{scope.label} · {formatCount(scope.households)}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                    <p className="mt-2">{valuationScopes.length > 1 ? "계산 범위가 다른 두 시총의 차이로는 집값이 올랐는지 내렸는지 알 수 없어요." : "표시한 날짜에는 다른 단지의 세대수도 계산에 포함됐어요. 이 단지 한 곳의 시총으로 해석할 수 없어요."}</p>
+                  </aside>
+                ) : null}
                 {chartError ? (
                   <div role="status" className="rounded-2xl border border-[var(--ko-border)] px-4 py-4 text-sm text-down">시총 이력을 불러오지 못했습니다. 잠시 후 상세 화면을 다시 열어 주세요.</div>
                 ) : chartLoading ? (
                   <div aria-busy="true" className="flex h-[260px] items-center justify-center rounded-2xl bg-[var(--ko-accent-soft)]"><SearchProgress label="시총 이력을 불러오고 있어요" /></div>
                 ) : (
-                  <ComplexHistoryMiniChart key={`${chartComplexId}:${chartPeriod}:${chartSource}`} data={chartData} period={chartPeriod} requestedStartDate={chartRange?.requestedStartDate} basis={chartRange?.basis} />
+                  <ComplexHistoryMiniChart key={`${chartComplexId}:${chartPeriod}:${chartSource}`} data={chartData}
+                    trend={chartTrend}
+                    periodEntries={unified?.periodEntries}
+                    nonMissingBreaks={unified?.nonMissingBreaks}
+                    conflictDates={unified?.periodConflicts}
+                    partialDates={referenceUpdate?.partialDates}
+                    valuationScopes={valuationScopes}
+                    publishedAnchorScope={publishedChart ? undefined : chartRange?.publishedAnchorScope}
+                    selectedPublicationDate={publishedChart?.publication.snapshot_date}
+                    period={chartPeriod} requestedStartDate={chartRange?.requestedStartDate} basis={chartRange?.basis}
+                    comparisonWindow={chartRange?.comparisonWindow}
+                    publicationCalendar={publicationCalendar} missingMonthEnds={unified?.gaps ?? chartRange?.missingMonthEnds} />
                 )}
               </div>
             </section>
@@ -652,8 +832,8 @@ export function ComplexDetailSheet({
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="text-caption uppercase tracking-label text-cyan-300/70">최근 1년 최고치와 비교</p>
-                      <h4 className="mt-1 text-sm font-semibold text-white sm:text-base">최근 1년 최고 시가총액 대비 현재 수준</h4>
-                      <p className="mt-1 text-xs text-white/45">이전 고점과 현재 추정치 사이의 거리를 보여주는 참고 지표입니다.</p>
+                      <h4 className="mt-1 text-sm font-semibold text-white sm:text-base">{valuationScopes?.length ? "순위 기준일의 시가총액과 최근 1년 최고치" : "최근 1년 최고 시가총액 대비 현재 수준"}</h4>
+                      <p className="mt-1 text-xs text-white/45">{valuationScopes?.length ? `순위 기준일 ${snapshotDate}의 공표 금액 기준입니다.` : "이전 고점과 현재 추정치 사이의 거리를 보여주는 참고 지표입니다."}</p>
                     </div>
                     <span className={`shrink-0 text-xs font-semibold tabular-nums ${recoveryTone(recoveryRate52w)}`}>
                       {recoveryRate52w != null ? `${recoveryRate52w.toFixed(1)}%` : "-"}
@@ -669,9 +849,7 @@ export function ComplexDetailSheet({
                   </div>
                 </div>
               </div>
-            ) : (
-              <p className="mt-4 text-caption text-muted">최근 1년 최고치와의 비교는 공개된 기록이 더 쌓이면 보여드릴게요.</p>
-            )}
+            ) : null}
 
             <div className="mt-4 rounded-2xl border border-white/8 bg-white/[0.03] px-4 py-2">
               {loading && !detail ? (
@@ -683,20 +861,25 @@ export function ComplexDetailSheet({
                 </div>
               ) : (
                 <>
-                  <DetailRow
-                    label="최근 7일 시총 변동"
-                    value={
-                      displayMarketCapDelta7d != null
-                        ? `${formatSignedNumber(displayMarketCapDelta7d)}원`
-                        : "비교할 자료가 없어요"
-                    }
-                  />
-                  <DetailRow
-                    label="비교한 이전 날짜"
-                    value={historySnapshotDate ?? "비교할 자료가 없어요"}
-                  />
-                  {householdCount != null ? (
-                    <DetailRow label="세대수" value={formatCount(householdCount)} />
+                  {hasWeeklyCap ? <>
+                    <DetailRow label="7일 시총 변동" value={displayMarketCapDelta7d != null ? `${formatSignedNumber(displayMarketCapDelta7d)}원` : formatPercent(displayMarketCapDeltaPct7d!)} />
+                    <DetailRow label="비교 기간" value={`${historySnapshotDate} ~ ${snapshotDate}`} />
+                  </> : fresh && tradeWeek ? <>
+                    <DetailRow label="7일 추정 시총 변동" value={`${formatSignedNumber(tradeWeek.value - tradeWeek.previousValue)}원`} />
+                    <DetailRow label={`추정 시가총액 · ${tradeWeek.previousDate}`} value={`${formatPlainNumber(tradeWeek.previousValue)}원`} />
+                    <DetailRow label={`추정 시가총액 · ${tradeWeek.date}`} value={`${formatPlainNumber(tradeWeek.value)}원`} />
+                  </> : <>
+                    {prior && <DetailRow label={`${priorLabel} · ${prior.snapshotDate}`} value={`${formatPlainNumber(prior.value)}원`} />}
+                    {snapshotDate && marketCap > 0 && <DetailRow label={`기준일 추정 시총 · ${snapshotDate}`} value={`${formatPlainNumber(marketCap)}원`} />}
+                  </>}
+                  {phase ? <div className="border-b border-white/5 py-3">
+                    <div className="flex items-baseline justify-between gap-4">
+                      <span className="text-control text-muted">현재 확인한 단지 세대수</span>
+                      <strong className="text-control">{formatCount(phase.current)}</strong>
+                    </div>
+                    <p className="mt-1 text-caption text-muted">{phaseHouseholdSource}</p>
+                  </div> : householdCount != null ? (
+                    <DetailRow label={rankDateScope?.households === householdCount ? "순위 기준일 산정 세대수" : "세대수"} value={formatCount(householdCount)} />
                   ) : null}
                   {approvalYear != null ? (
                     <DetailRow label="준공연도" value={formatYear(approvalYear)} />
@@ -704,7 +887,9 @@ export function ComplexDetailSheet({
                   {ageYears != null ? (
                     <DetailRow label="준공 후 지난 기간" value={`${ageYears}년차`} />
                   ) : null}
-                  {chartData.length > 0 ? (
+                  {reference && headerUpdate ? (
+                    <DetailRow label={`단지 추정 시가총액 · ${headerUpdate.calculationDate}${headerUpdate.partialDates.includes(headerUpdate.calculationDate) ? " (월중)" : ""}`} value={`${formatPlainNumber(headerUpdate.value)}원`} />
+                  ) : chartData.length > 0 ? (
                     <DetailRow label={chartRange?.basis === "reference" ? "참고 이력 최종 기준일" : chartRange?.basis === "restored-local-review" ? "재구성 검토 최종 기준일" : "공개 시총 이력 최종 기준일"} value={chartData[chartData.length - 1].snapshotDate} />
                   ) : null}
                 </>

@@ -1,3 +1,4 @@
+import { verifiedPropertyProfile } from "./verifiedPropertyProfile";
 import { requireUniformUniverseServicePublication } from "./currentness";
 import { isLegalDongName } from "./districtIdentity";
 import type { ComplexDetail, DbComplexDetailSheetWeeklyRow, DbLatestRankBoardWeeklyRow, RankingItem } from "./types";
@@ -45,21 +46,24 @@ export function assemblePublicComplexDetail(
       !positiveInteger(published.market_cap_krw)) throw new Error("Invalid public detail row");
   if (basic && String(basic.complex_id) !== String(published.complex_id)) throw new Error("Basic detail ID mismatch");
 
+  const profile = verifiedPropertyProfile(published.complex_id, published.apt_name_ko);
   return {
     publication,
     complex_id: published.complex_id,
     apt_name_ko: published.apt_name_ko,
     rank_all: published.rank_all,
+    price_labels: published.price_labels,
+    valuation_source: published.valuation_source,
     market_cap_krw: published.market_cap_krw,
     market_cap_trillion_krw: published.market_cap_trillion_krw,
     sigungu_name: published.sigungu_name,
-    legal_dong_name: isLegalDongName(published.legal_dong_name)
-      ? published.legal_dong_name : isLegalDongName(basic?.legal_dong_name) ? basic!.legal_dong_name : null,
+    legal_dong_name: profile?.dong ?? (isLegalDongName(published.legal_dong_name)
+      ? published.legal_dong_name : isLegalDongName(basic?.legal_dong_name) ? basic!.legal_dong_name : null),
     household_count: positiveInteger(published.household_count) ?? positiveInteger(basic?.household_count) ?? positiveInteger(basic?.total_household_count),
-    approval_year: positiveInteger(published.build_year) ?? positiveInteger(basic?.build_year),
+    approval_year: profile?.year ?? positiveInteger(published.build_year) ?? positiveInteger(basic?.build_year),
     building_count: null,
     parking_count: null,
-    address_jibun: basic?.address_jibun ?? null,
+    address_jibun: profile?.lot ?? basic?.address_jibun ?? null,
     updated_at: basic?.updated_at ?? null,
     // Regional board comparisons already carry their own validated evidence.
     // Never borrow a national/global-date predecessor for this detail response.

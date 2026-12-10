@@ -1,5 +1,10 @@
-import type { ReactNode } from "react";
+import { HomeV2Navigation } from "../components/home/v2/HomeV2Navigation";
+import "../components/home/v3/home.css";
+import { Suspense, type ReactNode } from "react";
 import "./globals.css";
+import { PublicationAutoRefresh } from "../components/home/PublicationAutoRefresh";
+import { LimitedBetaNotice } from "../components/home/LimitedBetaNotice";
+import { SiteUpdateNotice } from "../components/home/SiteUpdateNotice";
 
 const siteTitle = "KOAPTIX | 우리 아파트 순위 찾기";
 
@@ -28,7 +33,15 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: `try { document.documentElement.dataset.theme = localStorage.getItem("koaptix-theme-mode") === "day" ? "day" : "night"; } catch {}` }} />
         <link rel="preload" href="/fonts/pretendard/PretendardVariable.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
       </head>
-      <body>{children}</body>
+      <body data-koaptix-release={process.env.NEXT_PUBLIC_KOAPTIX_RELEASE}>
+        <Suspense fallback={<nav aria-label="주요 메뉴"><a href="/">KOAPTIX 홈</a> · <a href="/ranking">랭킹</a></nav>}><HomeV2Navigation /></Suspense>
+        <LimitedBetaNotice />
+        <SiteUpdateNotice />
+        <PublicationAutoRefresh>{children}</PublicationAutoRefresh>
+        <nav aria-label="개인정보 안내" className="border-t border-[var(--ko-border)] bg-surface px-5 py-2 text-center">
+          <a href="/privacy" className="inline-flex min-h-11 items-center text-sm font-semibold text-ink underline underline-offset-4">개인정보 처리방침</a>
+        </nav>
+      </body>
     </html>
   );
 }

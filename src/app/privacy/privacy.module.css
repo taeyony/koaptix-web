@@ -1,0 +1,53 @@
+.policy {
+  width: min(100%, 46rem);
+  margin-inline: auto;
+  padding: clamp(1.5rem, 4vw, 3.5rem) clamp(1.25rem, 4vw, 2.5rem) 4rem;
+  color: var(--ko-ink);
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+.policy a {
+  color: var(--ko-accent);
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+}
+.policy :is(a, h2):focus-visible {
+  outline: 2px solid var(--ko-focus);
+  outline-offset: 3px;
+}
+.home { display: inline-flex; align-items: center; min-height: 44px; }
+.policy h1 {
+  margin-block: 0.6rem;
+  font-size: clamp(2rem, 5vw, 2.85rem);
+  font-weight: 750;
+  line-height: 1.2;
+  letter-spacing: -0.04em;
+}
+.policy p + p, .policy dd + dt, .policy dl + p { margin-top: 0.8rem; }
+.status, .contact {
+  margin-block: 1rem;
+  padding: 0.85rem 1rem;
+  background: var(--ko-surface);
+  border-inline-start: 3px solid var(--ko-accent);
+}
+.status p, .contact p { margin-top: 0.25rem; }
+.contents {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 0 1rem;
+  margin-top: 1.25rem;
+}
+.contents a { display: flex; align-items: center; min-height: 44px; }
+.policy section { margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--ko-border); }
+.policy h2 {
+  margin-bottom: 0.75rem;
+  font-size: clamp(1.25rem, 3vw, 1.5rem);
+  font-weight: 700;
+  line-height: 1.45;
+  scroll-margin-top: 1.5rem;
+}
+.policy :is(h3, dt) { font-weight: 650; }
+.policy dd { margin-top: 0.15rem; }
+.policy ul { padding-inline-start: 1.2rem; list-style: disc; }
+.policy ul a { display: inline-block; padding-block: 0.3rem; }

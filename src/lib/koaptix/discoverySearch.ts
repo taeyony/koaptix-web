@@ -2,6 +2,8 @@ export const DISCOVERY_REGION_FALLBACK_CANDIDATE_CAP = 48;
 
 // All clients of /api/search use the existing full-search request budget.
 export const DISCOVERY_SEARCH_REQUEST_TIMEOUT_MS = 7_000;
+export const SEARCH_NAME_LOOKUP_INCOMPLETE = "SEARCH_NAME_LOOKUP_INCOMPLETE";
+export const SEARCH_PARTIAL_RESULTS_MESSAGE = "일부 검색이 지연되어 확인된 결과만 표시해요. 찾는 단지가 보이지 않으면 잠시 후 다시 검색해 주세요.";
 
 export type DiscoveryRegionEvidenceSource =
   | "REGION_MAP"

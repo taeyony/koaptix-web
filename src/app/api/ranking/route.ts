@@ -1,3 +1,6 @@
+import { getPublicationTotals } from "../../../lib/koaptix/publicationTotals";
+import { currentRankingWeek } from "../../../lib/koaptix/weeklyFreshness";
+import { readPriceProvenance } from "../../../lib/koaptix/priceProvenance";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
@@ -20,7 +23,7 @@ import {
   fetchRegionFallbackMap,
   toNullableNumber,
 } from "../../../lib/koaptix/queries";
-import { requireUniformUniverseServicePublication } from "../../../lib/koaptix/currentness";
+import { requireCompletePublishedRankWindow, requireUniformUniverseServicePublication } from "../../../lib/koaptix/currentness";
 import { formatPublicLocation, parsePublicAddress, isLegalDongName } from "../../../lib/koaptix/districtIdentity";
 import type {
   DbLatestRankBoardWeeklyRow,
@@ -136,7 +139,7 @@ async function fetchRankingLatestBoardForRoute(
 ): Promise<RankingBoardRow[]> {
   const supabase = createRankingRouteSupabase();
 
-  const { data, error } = await withRouteQueryTimeout(
+  const readBoard = (withPriceSource: boolean) => withRouteQueryTimeout(
     supabase
       .from("v_koaptix_latest_board_read_model_published")
       .select(
@@ -169,16 +172,22 @@ async function fetchRankingLatestBoardForRoute(
           tier_code,
           tier_label,
           tier_sort,
-          is_top1000
-        `,
+          is_top1000${withPriceSource ? ",price_labels,valuation_source" : ""}
+        `, { count: "exact" },
       )
       .eq("surface_code", "UNIVERSE_SERVICE")
       .eq("universe_code", universeCode)
+      .gte("rank_all", 1).lte("rank_all", limit)
       .order("rank_all", { ascending: true })
       .limit(limit),
     ROUTE_LATEST_BOARD_TIMEOUT_MS,
     "RANKING_ROUTE_LATEST_BOARD_LOCAL_TIMEOUT",
   );
+  let result = await readBoard(true);
+  if (result.error && ["42703", "PGRST204"].includes(result.error.code) && /price_labels|valuation_source/.test(result.error.message)) {
+    result = await readBoard(false);
+  }
+  const { data, error } = result;
 
   if (error) {
     throw new Error(
@@ -187,6 +196,7 @@ async function fetchRankingLatestBoardForRoute(
   }
 
   const rows = (data ?? []) as unknown as RankingBoardRow[];
+  requireCompletePublishedRankWindow(rows, result.count, limit);
   const identity = requireUniformUniverseServicePublication(rows, universeCode);
 
   return rows.map((row) => ({
@@ -420,6 +430,7 @@ function toRankingItem(
     cityName,
 
     marketCapKrw,
+    ...readPriceProvenance(row),
     market_cap_krw: marketCapKrw,
 
     marketCapTrillionKrw,
@@ -468,7 +479,9 @@ export async function GET(request: NextRequest) {
   const rawUniverseCode =
     searchParams.get("universe_code") ?? searchParams.get("universe");
 
-  const limit = parseLimit(
+  const shortComparison = searchParams.get("limit") === "10" && searchParams.get("comparison") === "common"
+    && !["q", "tier", "complexId"].some(key => searchParams.has(key));
+  const limit = shortComparison ? 10 : parseLimit(
     searchParams.get("limit"),
     FULL_DEFAULT_LIMIT,
     50,
@@ -499,25 +512,38 @@ export async function GET(request: NextRequest) {
   const universeCode = universeResolution.renderedUniverseCode;
 
   try {
-    let rows: RankingBoardRow[];
-
-    try {
-      rows = await fetchRankingLatestBoardForRoute(universeCode, limit);
-    } catch {
-      rows = (await getLatestRankBoard(universeCode, limit)) as RankingBoardRow[];
+    const plain = !q && !complexId && !searchParams.has("tier");
+    const home = plain && searchParams.get("view") === "home" && (limit === 10 || limit === 1000);
+    const windowed = plain && searchParams.get("view") === "window" && limit < 1000;
+    const small = home || windowed || shortComparison;
+    async function readRows(count: number) {
+      try {
+        return await fetchRankingLatestBoardForRoute(universeCode, count);
+      } catch {
+        return (await getLatestRankBoard(universeCode, count, undefined, { allowReducedLimitFallback: false })) as RankingBoardRow[];
+      }
     }
-
+    const fullHome = plain && searchParams.get("view") === "home-full";
+    let rows = await readRows(home ? 10 : windowed ? limit + 1 : limit);
+    let latestBoardDate = deriveLatestBoardDate(rows);
+    // Common-cohort ranks always use the whole current publication.
+    if (!home && small && currentRankingWeek(latestBoardDate)) {
+      rows = await readRows(1000);
+      latestBoardDate = deriveLatestBoardDate(rows);
+    }
     const identity = requireUniformUniverseServicePublication(rows, universeCode);
-    const latestBoardDate = deriveLatestBoardDate(rows);
-    const includeCommonComparison = request.nextUrl.searchParams.get("comparison") === "common";
-    const [weeklyCapComparisonByComplexId, commonComparison, regions] = await Promise.all([
-      latestBoardDate ? getExactWeeklyMarketCapComparisonMap(latestBoardDate, rows) : Promise.resolve(new Map()),
+    const visibleRows = small ? rows.slice(0,home ? 10 : limit) : rows;
+    const weekly = !small || currentRankingWeek(latestBoardDate);
+    const includeCommonComparison = weekly && searchParams.get("comparison") === "common";
+    const [weeklyCapComparisonByComplexId, commonComparison, regions, totals] = await Promise.all([
+      latestBoardDate && weekly ? getExactWeeklyMarketCapComparisonMap(latestBoardDate, visibleRows) : Promise.resolve(new Map()),
       includeCommonComparison
         ? getCommonWeeklyRankComparisons(rows).catch(() => null)
         : Promise.resolve(null),
-      fetchRegionFallbackMap(createRankingRouteSupabase(), rows.map(row => Number(row.complex_id))),
+      fetchRegionFallbackMap(createRankingRouteSupabase(), visibleRows.map(row => Number(row.complex_id))),
+      home || fullHome ? getPublicationTotals(createRankingRouteSupabase(), identity) : null,
     ]);
-    const rowsWithWeeklyCap = rows.map((row) => {
+    const rowsWithWeeklyCap = visibleRows.map((row) => {
       const complexId = row.complex_id == null ? "" : String(row.complex_id);
       const comparison = weeklyCapComparisonByComplexId.get(complexId);
       const region = regions.get(complexId);
@@ -544,12 +570,14 @@ export async function GET(request: NextRequest) {
 
     const payload: PublishedRankingApiResponse = {
       ...identity,
+      ...totals,
       ok: true,
       universeCode,
       requestedUniverseCode: universeCode,
       renderedUniverseCode: universeCode,
       requestedLimit: limit,
-      renderedLimit: rows.length,
+      renderedLimit: visibleRows.length,
+      ...(windowed ? {hasMore: rows.length > limit} : {}),
       resultCount: items.length,
       source,
       cacheState: "bypassed",
@@ -576,6 +604,10 @@ export async function GET(request: NextRequest) {
       items,
     };
 
+    if (home) {
+      return NextResponse.json({ ...payload, requestedLimit: 10, renderedLimit:items.length, homePreview:true },
+        {headers:{"Cache-Control":RANKING_CACHE_CONTROL}});
+    }
     return NextResponse.json(payload, {
       headers: { "Cache-Control": RANKING_CACHE_CONTROL },
     });

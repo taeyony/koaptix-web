@@ -1,7 +1,12 @@
 "use client";
+import { type MapPeak } from "../../../lib/koaptix/priceProvenance";
+import { MapPeakPrice } from "../PriceOrigin";
+import { useReleaseState } from "../../../hooks/useReleaseState";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { SPECIAL_CITY, regionDirectoryHref } from "../../../lib/koaptix/jeonnamGwangju";
+import { usePublicationRefreshKey } from "../PublicationAutoRefresh";
 import southKoreaMap from "@svg-maps/south-korea";
 
 import { HomeV2SectionHeading } from "./HomeV2SectionHeading";
@@ -22,6 +27,7 @@ type MapItem = {
   primaryComplexName: string | null;
   primaryRank: number | null;
   peakComplexMarketCap: number;
+  peakPrice?: MapPeak | null;
   peakComplexName: string | null;
 };
 const emptyDistricts: MapItem[] = [];
@@ -33,6 +39,8 @@ type SouthKoreaMapLocation = {
 };
 
 const southKoreaMapLocations = southKoreaMap.locations as SouthKoreaMapLocation[];
+const unifiedLocations = southKoreaMapLocations.filter(location => location.id !== "south-jeolla").map(location =>
+  location.id === "gwangju" ? { ...location, path: [location.path, southKoreaMapLocations.find(other => other.id === "south-jeolla")!.path].join(" ") } : location);
 const mapUniverses: Record<string, string> = {
   seoul: "SEOUL_ALL", busan: "BUSAN_ALL", daegu: "DAEGU_ALL", incheon: "INCHEON_ALL",
   gwangju: "GWANGJU_ALL", daejeon: "DAEJEON_ALL", ulsan: "ULSAN_ALL", sejong: "SEJONG_ALL",
@@ -57,7 +65,7 @@ type MapPayload = {
 
 type MapState =
   | { status: "loading"; payload: null; message: null }
-  | { status: "ready"; payload: MapPayload; message: null }
+  | { status: "ready"; payload: MapPayload; message: string | null }
   | { status: "error"; payload: null; message: string };
 
 const numberFormat = new Intl.NumberFormat("ko-KR", {
@@ -70,12 +78,15 @@ function totalLabel(value: number): string {
     : "—";
 }
 
-export function CapitalMapV2({ universeCode, universeLabel, universeUnavailable, onSummary }: { universeCode: string; universeLabel: string; universeUnavailable: boolean; onSummary?: (summary: PublishedMapSummary | null) => void }) {
+export function CapitalMapV2({ universeCode, universeLabel, universeUnavailable, onSummary, initialProvince }: { initialProvince?: string; universeCode: string; universeLabel: string; universeUnavailable: boolean; onSummary?: (summary: PublishedMapSummary | null) => void }) {
+  const publicationKey = usePublicationRefreshKey();
+  const lastVerifiedPayload = useRef<MapPayload | null>(null);
   const enabledUniverses = getRankingUniverseRegistry();
   const selectedSido = resolveSidoFromUniverseCode(universeCode);
-  const [provinceChoice, setProvinceChoice] = useState<{ scope: string; name: string } | null>(null);
-  const [previewProvince, setPreviewProvince] = useState<string | null>(null);
-  const [showAllProvinces, setShowAllProvinces] = useState(false);
+  const [provinceChoice, setProvinceChoice] = useReleaseState<{ scope: string; name: string } | null>(
+    "capital-map:" + universeCode + ":province", initialProvince ? { scope: universeCode, name: initialProvince } : null,
+    v => v === null || typeof v === "object" && v !== null && "scope" in v && v.scope === universeCode && "name" in v && typeof v.name === "string");
+  const [showAllProvinces, setShowAllProvinces] = useReleaseState("capital-map:" + universeCode + ":all", false);
   const [retryKey, setRetryKey] = useState(0);
   const [state, setState] = useState<MapState>({
     status: "loading",
@@ -105,12 +116,18 @@ export function CapitalMapV2({ universeCode, universeLabel, universeUnavailable,
           );
         }
         if (active) {
+          lastVerifiedPayload.current = payload;
           onSummary?.(summarizePublishedMap(payload, universeCode));
           setState({ status: "ready", payload, message: null });
         }
       })
       .catch((error: unknown) => {
         if (active) {
+          const previous = lastVerifiedPayload.current;
+          if (previous?.renderedUniverseCode === universeCode) {
+            setState({ status: "ready", payload: previous, message: "갱신 확인이 지연돼 마지막으로 확인한 공개 자료를 유지하고 있어요." });
+            return;
+          }
           onSummary?.(null);
           setState({
             status: "error",
@@ -129,24 +146,24 @@ export function CapitalMapV2({ universeCode, universeLabel, universeUnavailable,
       window.clearTimeout(timeout);
       controller.abort();
     };
-  }, [retryKey, universeCode, universeUnavailable, onSummary]);
+  }, [retryKey, universeCode, universeUnavailable, onSummary, publicationKey]);
 
   const districts = state.status === "ready" ? state.payload.items ?? emptyDistricts : emptyDistricts;
-  const provinces = useMemo(() => groupMapProvinces(districts)
-    .sort((a, b) => b.totalMarketCap - a.totalMarketCap || a.name.localeCompare(b.name, "ko")), [districts]);
-  const selectedProvince = provinceChoice?.scope === universeCode ? provinceChoice.name : null;
-  const activeProvince = previewProvince ?? selectedProvince;
-  const provinceView = universeCode === "KOREA_ALL" && !activeProvince;
-  const activeGroup = provinces.find(province => province.name === activeProvince);
-  const rows = provinceView ? provinces : activeProvince ? activeGroup?.members ?? [] : districts;
+  const unified = universeCode === "KOREA_ALL" && state.status === "ready" && (state.payload.snapshot_date ?? "") >= "2026-07-01";
+  const provinces = useMemo(() => groupMapProvinces(districts, unified)
+    .sort((a, b) => b.totalMarketCap - a.totalMarketCap || a.name.localeCompare(b.name, "ko")), [districts, unified]);
+  const selectedProvince = provinceChoice?.scope === universeCode && provinces.some(p => p.name === provinceChoice.name) ? provinceChoice.name : null;
+  const provinceView = universeCode === "KOREA_ALL" && !selectedProvince;
+  const activeGroup = provinces.find(province => province.name === selectedProvince);
+  const rows = provinceView ? provinces : activeGroup ? activeGroup.members : districts;
   const regions = rows.slice(0, provinceView && showAllProvinces ? rows.length : 7);
   const maxTotal = Math.max(1, ...regions.map((item) => item.totalMarketCap));
   function regionHref(region: { name: string }): string | null {
+    if (selectedProvince === SPECIAL_CITY) return regionDirectoryHref(region.name);
     return getDistrictRankingHref(region.name, universeCode);
   }
   function chooseProvince(name: string | null) {
     setProvinceChoice(name ? { scope: universeCode, name } : null);
-    setPreviewProvince(null);
     setShowAllProvinces(false);
   }
 
@@ -156,9 +173,10 @@ export function CapitalMapV2({ universeCode, universeLabel, universeUnavailable,
       tabIndex={-1}
       className="ko-capital-map order-2 min-h-[260px] border-b border-[var(--ko-border)] py-8 lg:order-2 lg:border-b-0 lg:pr-8"
     >
+      <p className="hidden v3-market-label">CAPITAL MAP</p>
       <HomeV2SectionHeading
         title="지역별 시가총액"
-        note={`${universeLabel} · 공개 단지의 지역별 합계`}
+        note={`${universeLabel} · ${state.status === "ready" && state.payload.snapshot_date ? state.payload.snapshot_date + " 기준 · " : ""}지도 표본의 지역별 합계`}
       />
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
         <label className="flex min-w-0 items-center gap-2 text-control text-muted">
@@ -182,41 +200,50 @@ export function CapitalMapV2({ universeCode, universeLabel, universeUnavailable,
             className="ko-capital-map-svg"
             preserveAspectRatio="xMidYMid meet"
           >
-            <title id="capital-map-title">대한민국 17개 시도 지도</title>
+            <title id="capital-map-title">대한민국 시도 지도</title>
             {/* Map geometry: MapSVG, CC BY 4.0, via @svg-maps/south-korea. */}
-            {southKoreaMapLocations.map((location) => {
+            {(unified ? unifiedLocations : southKoreaMapLocations).map((location) => {
               const code = mapUniverses[location.id];
               const enabled = enabledUniverses.some((item) => item.code === code);
-              const label = getUniverseLabel(code);
+              const label = unified && location.id === "gwangju" ? SPECIAL_CITY : getUniverseLabel(code);
               const name = label.replace(/ 전체$/, "");
               const province = provinces.find(item => item.name === name);
               const available = enabled && province !== undefined && !universeUnavailable;
-              const selected = activeProvince ? activeProvince === name : Boolean(selectedSido && resolveSidoFromUniverseCode(code) === selectedSido);
+              const selected = selectedProvince ? selectedProvince === name : Boolean(selectedSido && resolveSidoFromUniverseCode(code) === selectedSido);
               const unavailableLabel = state.status === "loading" && !universeUnavailable ? "공개 자료 확인 중" : state.status === "error" || universeUnavailable ? "공개 자료 확인 불가" : "현재 표본에 포함된 단지 없음";
               const path = <path
                 key={location.id}
                 d={location.path}
                 className="ko-map-region"
+                style={available && provinces[0]?.totalMarketCap > 0 ? {
+                  "--region-strength": `${100 * province.totalMarketCap / provinces[0].totalMarketCap}%`,
+                } as React.CSSProperties : undefined}
                 fill={selected ? "var(--ko-accent-soft)" : "var(--ko-map-surface)"}
                 stroke="var(--ko-accent)"
                 strokeWidth="1.1"
                 opacity={available ? 1 : 0.45}
                 vectorEffect="non-scaling-stroke"
-              ><title>{available ? `${name} · ${totalLabel(province.totalMarketCap)} · ${province.count}개 · 시군구 순위 보기` : `${label} · ${unavailableLabel}`}</title></path>;
+                pointerEvents="visibleFill"
+              ><title id={`map-detail-${location.id}`}>{available ? `${name} · 표본 시총 ${totalLabel(province.totalMarketCap)} · ${province.count}개 단지 · 시군구 순위 보기` : `${label} · ${unavailableLabel}`}</title></path>;
               return available ? <g key={location.id} role="button" tabIndex={0}
                 className="ko-map-region-link" data-active={selected} aria-label={`${name} 시군구 순위 보기`} aria-pressed={selectedProvince === name} aria-controls="capital-map-regions"
-                onMouseEnter={() => setPreviewProvince(name)} onMouseLeave={() => setPreviewProvince(null)}
-                onFocus={() => setPreviewProvince(name)} onBlur={() => setPreviewProvince(null)}
+                aria-describedby={`map-detail-${location.id}`}
                 onClick={() => chooseProvince(name)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); chooseProvince(name); } }}>{path}</g>
                 : <g key={location.id} aria-label={`${label} · ${unavailableLabel}`}>{path}</g>;
             })}
           </svg>
           <figcaption className="sr-only">{universeLabel} 공개 표본의 시도별 분포. 지역을 선택하면 같은 표본 안의 시군구 순위를 볼 수 있어요.</figcaption>
+          {state.status === "ready" && !universeUnavailable && provinces.some(province => province.totalMarketCap > 0) ? (
+            <div className="hidden v3-map-legend">
+              <span>표본 시총 합계</span>
+              <span>낮음</span><i aria-hidden="true" /><span>높음</span>
+            </div>
+          ) : null}
         </figure>
 
-        <div id="capital-map-regions" className="ko-capital-map-regions space-y-3.5" aria-label={provinceView ? "시도별 시가총액 순위" : `${activeProvince ?? universeLabel} 시군구별 시가총액 순위`}>
+        <div id="capital-map-regions" className="ko-capital-map-regions space-y-3.5" aria-label={provinceView ? "시도별 시가총액 순위" : `${selectedProvince ?? universeLabel} 시군구별 시가총액 순위`}>
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h3 className="text-control font-semibold text-ink">{provinceView ? "시도별 순위" : `${activeProvince ?? universeLabel} 시군구 순위`}</h3>
+            <h3 className="text-control font-semibold text-ink">{provinceView ? "시도별 순위" : `${selectedProvince ?? universeLabel} 시군구 순위`}</h3>
             {activeGroup ? <span className="text-caption tabular-nums text-muted">{totalLabel(activeGroup.totalMarketCap)} · {activeGroup.count}개</span> : null}
           </div>
           {universeUnavailable ? <p className="py-6 text-xs text-muted">이 지역의 공개 분포는 아직 제공되지 않습니다.</p> : null}
@@ -243,6 +270,7 @@ export function CapitalMapV2({ universeCode, universeLabel, universeUnavailable,
               </button>
             </div>
           ) : null}
+          {state.status === "ready" && state.message ? <p role="status" className="text-caption text-muted">{state.message}</p> : null}
           {state.status === "ready" && !regions.length ? (
             <p className="border-y border-dashed border-[var(--ko-border)] py-8 text-sm text-muted">
               현재 공개된 지역 집계가 없습니다.
@@ -260,6 +288,7 @@ export function CapitalMapV2({ universeCode, universeLabel, universeUnavailable,
                   {totalLabel(region.totalMarketCap)} · {region.count}개
                 </span>
               </div>
+              <MapPeakPrice peak={region.peakPrice} />
               <div className="h-px bg-[var(--ko-selected-neutral)]">
                 <div
                   className="h-px bg-accent"
@@ -279,7 +308,7 @@ export function CapitalMapV2({ universeCode, universeLabel, universeUnavailable,
       </div>
       <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[var(--ko-border)] pt-4 text-caption text-muted">
         <span>지도나 목록에서 지역을 선택해 보세요.</span>
-        <Link href={`/map?universe=${encodeURIComponent(universeCode)}`} prefetch={false} className="ko-text-link inline-flex min-h-10 items-center font-semibold">카카오 네온맵에서 자세히 보기 ↗</Link>
+        <Link href={`/map?universe=${encodeURIComponent(universeCode)}`} prefetch={false} className="ko-text-link inline-flex min-h-10 items-center font-semibold">지역별 시총을 지도에서 보기 ↗</Link>
         <details data-testid="map-attribution">
           <summary className="cursor-pointer underline decoration-dotted underline-offset-4">지도 출처</summary>
           <p className="mt-2">도형 제작: <a className="ko-text-link" href="https://mapsvg.com/maps/south-korea">MapSVG</a>{" · "}<a className="ko-text-link" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>{" · 색상과 표시 방식 변경"}</p>
@@ -287,7 +316,7 @@ export function CapitalMapV2({ universeCode, universeLabel, universeUnavailable,
       </div>
       {state.status === "ready" ? (
         <p className="mt-5 text-caption leading-copy text-muted">
-          공개 TOP{state.payload.sourceRowsUsed ?? "—"} 기준 · {activeProvince ? `${activeProvince}도 같은 공개 표본 안에서 살펴봐요. ` : ""}지역 전체 아파트의 합계는 아니에요.
+          공개 TOP{state.payload.sourceRowsUsed ?? "—"} 기준 · {selectedProvince ? `${selectedProvince}도 같은 공개 표본 안에서 살펴봐요. ` : ""}지역 전체 아파트의 합계는 아니에요.
           {state.payload.unclassifiedCount ? ` 지역 확인 중 ${state.payload.unclassifiedCount}개도 집계에 포함했어요.` : ""}
           {state.payload.snapshot_date
             ? ` · ${state.payload.snapshot_date} 기준`
