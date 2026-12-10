@@ -2,7 +2,7 @@ import "server-only";
 import edition from "./data/retained-chart-publication.json";
 import type { ComplexHistoryReferenceAnchor } from "./complexHistoryReference";
 
-export type PublicChartAnchor = ComplexHistoryReferenceAnchor & { publicationEventId?: string; publishedAt?: string };
+export type PublicChartAnchor = ComplexHistoryReferenceAnchor & { publicationEventId?: string; publishedAt?: string; estimatedRent?: boolean };
 const amounts: Readonly<Record<string, number | undefined>> = edition.amounts;
 
 export function retainedPublishedChartPoint(id: string, rows: readonly { snapshot_date: string; market_cap_krw: number | string | null; sourceKey?: string }[]) {

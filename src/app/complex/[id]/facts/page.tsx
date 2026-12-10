@@ -17,6 +17,7 @@ import { UnrankedReason } from "../../../../components/UnrankedReason";
 import { HouseholdCorrectionNote } from "../../../../components/HouseholdCorrectionNote";
 import { FactsSearchReturn } from "../../../../components/home/FactsSearchReturn";
 import { ScopedMonthlyReferenceChart } from "../../../../components/home/ScopedMonthlyReferenceChart";
+import { AreaMonthlyChart } from "../../../../components/home/AreaMonthlyChart";
 import { canRequestMonthlyReference } from "../../../../lib/koaptix/monthlyReferenceEntry.server";
 
 export const dynamic = "force-dynamic";
@@ -77,6 +78,7 @@ export default async function ComplexFactsPage({params, searchParams}: Props) {
         </p>}
         {!ranking && !facts.valuation?.published && <UnrankedReason id={id} facts={facts} />}
         {publicResult.status === "not_found" && !ranking && !facts.valuation?.published && <HouseholdCorrectionNote id={id} />}
+        <AreaMonthlyChart key={"v2-"+id} complexId={id} />
         {canRequestMonthlyReference(id) && <ScopedMonthlyReferenceChart key={id} complexId={id} />}
         <LatestVerifiedSale complexId={id} sale={latest} historyHref={sales.length ? "#sales-heading" : null} />
         <AreaPriceComparison id={id} name={name} path={`/complex/${id}/facts`} query={query} salesArea={area} />

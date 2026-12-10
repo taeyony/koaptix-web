@@ -1097,6 +1097,14 @@ export const COMPLEX_CHART_HISTORY_ROW_LIMIT = 2500;
 
 // Reuse the public board's current surface and publication identity. Historic
 // rows alone cannot prove that a complex remains in the current public cohort.
+export async function getHomeRankDate(universeCode: string) {
+  const {data,error}=await createServerSupabase().from(PUBLISHED_UNIVERSE_SERVICE_VIEW)
+    .select("universe_code,surface_code,snapshot_date,generation_id,publication_version,publication_event_id,published_at")
+    .eq("surface_code","UNIVERSE_SERVICE").eq("universe_code",universeCode).order("rank_all",{ascending:true}).limit(1);
+  if (error || data?.length !== 1) return null;
+  return requireUniformUniverseServicePublication(data,universeCode);
+}
+
 export async function getComplexHistoryPublicAnchors(complexIds: string[]) {
   const supabase = createServerSupabase();
   const ids = [...new Set(complexIds)];
@@ -1105,7 +1113,7 @@ export async function getComplexHistoryPublicAnchors(complexIds: string[]) {
   }
   const { data, error } = await supabase
     .from(PUBLISHED_UNIVERSE_SERVICE_VIEW)
-    .select("complex_id, snapshot_date, market_cap_krw, generation_id, publication_version, publication_event_id, published_at, surface_code, universe_code")
+    .select("complex_id, snapshot_date, market_cap_krw, generation_id, publication_version, publication_event_id, published_at, surface_code, universe_code, price_labels, valuation_source")
     .eq("surface_code", "UNIVERSE_SERVICE")
     .eq("universe_code", "KOREA_ALL")
     .in("complex_id", ids)
@@ -1121,6 +1129,7 @@ export async function getComplexHistoryPublicAnchors(complexIds: string[]) {
       generationId: row.generation_id,
       publicationVersion: Number(row.publication_version),
       publicationEventId: row.publication_event_id,
+      estimatedRent: row.valuation_source === "LIMITED_H4",
       publishedAt: row.published_at,
     };
   }

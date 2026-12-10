@@ -13,13 +13,14 @@ import { HomeV2Search } from "./HomeV2Search";
 
 type HomeV2TerminalProps = {
   index: HomeIndexChartPayload;
+  edition: import("../../../lib/koaptix/homeMapEdition.server").HomeMapEdition | null;
   universeCode: string;
   universeLabel: string;
   universeUnavailable: boolean;
 };
 
 export function HomeV2Terminal({
-  index,
+  index, edition,
   universeCode,
   universeLabel,
   universeUnavailable,
@@ -43,10 +44,10 @@ export function HomeV2Terminal({
 
       <div className="v3-shell v3-market-grid">
         <Suspense fallback={<p role="status" className="py-7 text-xs text-muted">랭킹 준비 중</p>}>
-          <HomeV2LiveBoard key={universeCode} universeCode={universeCode} universeLabel={universeLabel} universeUnavailable={universeUnavailable}>
+          <HomeV2LiveBoard initialEdition={edition} key={universeCode} universeCode={universeCode} universeLabel={universeLabel} universeUnavailable={universeUnavailable}>
             <div className="oy-home-feature"><FeaturedInsight /></div>
             <HomeV2MarketOverview key={universeCode} index={index} universeCode={universeCode} universeLabel={universeLabel} universeUnavailable={universeUnavailable}>
-              <HomeEditorialInsights />
+              <HomeEditorialInsights mapCopy={edition?.copy} />
             </HomeV2MarketOverview>
           </HomeV2LiveBoard>
         </Suspense>

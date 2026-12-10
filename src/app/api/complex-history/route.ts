@@ -50,6 +50,17 @@ export async function GET(request: Request) {
     return Response.json({ error: "Reference history requires 1 to 10 valid complex IDs" }, { status: 400, headers: { "Cache-Control": "no-store" } });
   }
 
+  if (searchParams.get("source") === "area-v2") {
+    if (!sinceBase || mode !== "monthly" || complexIds.length > 10 || complexIds.some(id => !/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id)))) {
+      return Response.json({error:"Invalid monthly reference request"}, {status:400});
+    }
+    try {
+      const {areaHistory}=await import("../../../lib/koaptix/areaHistoryV2.server");
+      const anchors=await getComplexHistoryPublicAnchors(complexIds);
+      const series=Object.fromEntries(complexIds.map(id=>[id,areaHistory(id,anchors[id])]));
+      return Response.json({method:"third_day_inclusive_avg_12m",series},{headers:{"Cache-Control":"private, no-store"}});
+    } catch { return Response.json({error:"Current chart reference unavailable"},{status:503,headers:{"Cache-Control":"no-store"}}); }
+  }
   try {
     const recovery = isLocalHistoryReview(request.url) ? await readLocalHistoryRecovery(complexIds) : null;
     const auditedIds = new Set(!recovery && sinceBase && mode !== "ma7" && (!publishedRequested || publishedUniverse === "GWANGJU_ALL")
@@ -176,6 +187,7 @@ export async function GET(request: Request) {
         data: {
           mode,
           series,
+          ...(referenceRequested && mode === "monthly" ? {areaHistorySource:"area-v2",areaHistoryMethod:"third_day_inclusive_avg_12m"} : {}),
         },
       },
       { status: 200, ...(referenceRequested ? { headers: { "Cache-Control": "no-store" } } : {}) }

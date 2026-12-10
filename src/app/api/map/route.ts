@@ -463,6 +463,15 @@ function buildDistrictIdentity(
     };
   }
 
+  if (universeCode === DEFAULT_UNIVERSE_CODE) {
+    const [province, ...locality] = district.split(/\s+/);
+    const prefix = Object.keys(SGG_PREFIX_SCOPE_LABELS).find(code =>
+      SGG_PREFIX_SCOPE_LABELS[code] === province || SGG_PREFIX_SCOPE_SHORT_LABELS[code] === province);
+    if (prefix && locality.length && (!scopeMeta?.shortLabel || scopeMeta.shortLabel === SGG_PREFIX_SCOPE_SHORT_LABELS[prefix])) {
+      const displayName = [SGG_PREFIX_SCOPE_SHORT_LABELS[prefix], ...locality].join(" ");
+      return {groupKey: displayName, displayName, query: district, provinceFromBoard: true};
+    }
+  }
   if (universeCode === DEFAULT_UNIVERSE_CODE && scopeMeta?.shortLabel) {
     const displayName = `${scopeMeta.shortLabel} ${district}`;
 
@@ -629,7 +638,7 @@ async function rowsToMapPayload(
       universeCode,
       scopeMeta,
     );
-    const unresolved = options.completeTop1000 && (!districtIdentity.groupKey || (universeCode === DEFAULT_UNIVERSE_CODE && !scopeMeta?.shortLabel));
+    const unresolved = options.completeTop1000 && (!districtIdentity.groupKey || (universeCode === DEFAULT_UNIVERSE_CODE && !scopeMeta?.shortLabel && !districtIdentity.provinceFromBoard));
     const { groupKey, displayName, query } = unresolved
       ? { groupKey: "unclassified", displayName: "지역 확인 중", query: "" }
       : districtIdentity;

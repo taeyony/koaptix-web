@@ -57,7 +57,7 @@ export function ScopedMonthlyReferenceChart({ complexId }: { complexId: string }
   if (!range || !history) return null;
   return <details ref={loadIfOpen} className="mt-4 rounded-2xl border border-[var(--ko-border)] bg-surface px-4"
     onToggle={event => loadIfOpen(event.currentTarget)}>
-    <summary className="cursor-pointer py-3 font-semibold text-accent">월간 시총 차트 보기</summary>
+    <summary className="cursor-pointer py-3 font-semibold text-accent">이전 산식 월간 기록 보기</summary>
     {visited && <div className="pb-4"><ComplexHistoryMiniChart data={history.points} trend={projectScopedMonthlyReference(complexId, range)}
       periodEntries={history.periodEntries} nonMissingBreaks={history.nonMissingBreaks}
       conflictDates={history.periodConflicts} partialDates={range.referenceUpdate?.partialDates}

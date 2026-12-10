@@ -69,6 +69,7 @@ type TopNOption = {
 };
 
 type MapApiResponse = {
+  publication_version?: number; generation_id?: string; publication_event_id?: string; published_at?: string;
   snapshot_date?: string;
   ok?: boolean;
   universeCode?: string;
@@ -492,7 +493,7 @@ function toNonNegativeSafeIntegerOrNull(value: unknown): number | null {
     : null;
 }
 
-async function readMapItems(input: string, signal: AbortSignal) {
+async function readMapItems(input: string, signal: AbortSignal, edition: string) {
   const response = await fetch(input, {
     method: "GET",
     cache: "no-store",
@@ -500,6 +501,7 @@ async function readMapItems(input: string, signal: AbortSignal) {
   });
 
   const json = (await response.json()) as MapApiResponse;
+  if (edition && [json.publication_version,json.generation_id,json.publication_event_id,json.published_at].join(":") !== edition) throw Error("Map publication changed");
   const cacheState = response.headers.get("x-koaptix-map-cache") ?? "unknown";
 
   if (!response.ok || json.ok === false) {
@@ -968,7 +970,7 @@ export function NeonMap({ items, toolbar }: { items: RankingItem[]; toolbar?: Re
       try {
         const result = await readMapItems(
           MAP_API(effectiveUniverseCode),
-          controller.signal,
+          controller.signal, publicationKey,
         );
 
         if (cancelled) return;
@@ -987,14 +989,14 @@ export function NeonMap({ items, toolbar }: { items: RankingItem[]; toolbar?: Re
           message,
         });
 
-        setMapItems(fallbackMapItemsRef.current);
+        setMapItems(publicationKey ? [] : fallbackMapItemsRef.current);
         setMapDelivery(
           buildMapDeliveryState(currentUniverseCode, {
             fallbackMode: timedOut ? "client-timeout-fallback" : "client-board-fallback",
             cacheState: "client",
             source: "home-board-seed",
-            itemCount: fallbackMapItemsRef.current.length,
-            sourceRowsUsed: countMapAggregateSourceRows(fallbackMapItemsRef.current),
+            itemCount: publicationKey ? 0 : fallbackMapItemsRef.current.length,
+            sourceRowsUsed: publicationKey ? 0 : countMapAggregateSourceRows(fallbackMapItemsRef.current),
           }),
         );
 

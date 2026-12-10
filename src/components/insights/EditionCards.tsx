@@ -18,7 +18,7 @@ export function FeaturedInsight() {
     </Link>
   </aside>;
 }
-export function ArticleCard({ article, source = "index" }: { article: Insight; source?: string }) {
+export function ArticleCard({ article, source = "index", mapCopy }: { article: Insight; source?: string; mapCopy?: string }) {
   const href = insightPath(article);
   return (
     <article className="oy-card">
@@ -26,7 +26,7 @@ export function ArticleCard({ article, source = "index" }: { article: Insight; s
         data-insight-action={source} data-insight-slug={article.slug}>
         <span className="oy-category">{article.category}</span>
         <h3>{article.title}</h3>
-        <p>{article.summary}</p>
+        <p>{source === "recent" && article.slug === "capital-across-the-published-map" ? (mapCopy ?? "현재 공표판의 지역별 합계를 확인하고 있어요.") : article.summary}</p>
       </Link>
       <div className="oy-card-footer">
         <small><Byline article={article}/></small>
@@ -35,11 +35,11 @@ export function ArticleCard({ article, source = "index" }: { article: Insight; s
     </article>
   );
 }
-export function HomeEditorialInsights() {
+export function HomeEditorialInsights({ mapCopy }: { mapCopy?: string }) {
   const featured=getFeatured();
   const recent=getInsights().filter(a=>a.slug!==featured?.slug).slice(0,3);
   return <section id="koaptix-insights" tabIndex={-1} className="oy-recent" aria-labelledby="editorial-title">
     <div className="oy-section-head"><div><span className="oy-category">KOAPTIX INSIGHTS</span><h2 id="editorial-title">코앱틱스의 생각</h2></div><Link href="/insights">전체 글 보기 ↗</Link></div>
-    <div className="oy-cards">{recent.map(a=><ArticleCard key={a.slug} article={a} source="recent"/>)}</div>
+    <div className="oy-cards">{recent.map(a=><ArticleCard key={a.slug} article={a} source="recent" mapCopy={mapCopy}/>)}</div>
   </section>;
 }

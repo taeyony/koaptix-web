@@ -82,7 +82,8 @@ function LoadingRows() {
   );
 }
 
-export function HomeV2LiveBoard({ universeCode, universeLabel, universeUnavailable, children }: {
+export function HomeV2LiveBoard({ universeCode, universeLabel, universeUnavailable, children, initialEdition }: {
+  initialEdition?: {snapshotDate: string; publishedAt: string} | null;
   universeCode: string;
   universeLabel: string;
   universeUnavailable: boolean;
@@ -169,7 +170,7 @@ export function HomeV2LiveBoard({ universeCode, universeLabel, universeUnavailab
   }, [retryKey, universeCode, universeUnavailable, publicationKey, fullBoardNeeded]);
 
   const items = state.items;
-  const boardDate = state.metadata?.latestBoardDate ?? state.metadata?.snapshot_date ?? null;
+  const boardDate = state.metadata?.latestBoardDate ?? state.metadata?.snapshot_date ?? initialEdition?.snapshotDate ?? null;
   const fresh = currentRankingWeek(boardDate);
   const publishedCount = state.metadata?.publishedCount;
   const publishedTotal = state.metadata?.publishedTotalKrw;
@@ -278,7 +279,7 @@ export function HomeV2LiveBoard({ universeCode, universeLabel, universeUnavailab
 
         <div className="mt-3 space-y-1 text-caption leading-copy text-muted" data-testid="home-ranking-scope">
           <RankingDataDates snapshotDate={boardDate}
-            publishedAt={publicationForBoard(universeCode, boardDate, state.metadata, items[0])}
+            publishedAt={publicationForBoard(universeCode, boardDate, state.metadata, items[0]) ?? (boardDate === initialEdition?.snapshotDate ? initialEdition?.publishedAt : null)}
             pending={state.status === "loading"} />
           {state.status === "ready" ? <p>{universeLabel} 공표 {publishedCount == null ? "확인 중" : publishedCount.toLocaleString("ko-KR") + "곳"} · 추정 시가총액 합계 <strong>{publishedTotal ? BigInt(publishedTotal).toLocaleString("ko-KR") + "원" : "확인 중"}</strong></p>
             : universeUnavailable ? <p>선택한 지역의 랭킹은 아직 공개되지 않았어요.</p> : null}

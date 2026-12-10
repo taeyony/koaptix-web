@@ -17,6 +17,7 @@ function ensureChartGate(app, freshBuild=false) {
   const priorSeal = process.env.KOAPTIX_CHART_BUILD_SEAL;
   if (!freshBuild && priorSeal?.startsWith(release+':') && fs.existsSync(artifact) &&
       priorSeal===release+':'+checksum(artifact)) return release;
+  execFileSync(process.execPath,[path.join(app,'src/lib/koaptix/build/area-history-gate.mjs')],{cwd:app,stdio:'inherit'});
   execFileSync(process.execPath,[path.join(app,'src/lib/koaptix/build/chart-release-gate.cjs'),app,release],
     {cwd:app,stdio:'inherit'});
   // Next can reload the config in a new worker process. Its inherited seal is

@@ -3,7 +3,7 @@ import { type MapPeak } from "../../../lib/koaptix/priceProvenance";
 import { MapPeakPrice } from "../PriceOrigin";
 import { useReleaseState } from "../../../hooks/useReleaseState";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { SPECIAL_CITY, regionDirectoryHref } from "../../../lib/koaptix/jeonnamGwangju";
 import { usePublicationRefreshKey } from "../PublicationAutoRefresh";
@@ -50,7 +50,7 @@ const mapUniverses: Record<string, string> = {
 };
 
 type MapPayload = {
-  ok?: boolean;
+  ok?: boolean; generation_id?: string; publication_event_id?: string; publication_version?: number; published_at?: string;
   requestedUniverseCode?: string;
   renderedUniverseCode?: string;
   renderedLimit?: number;
@@ -80,7 +80,7 @@ function totalLabel(value: number): string {
 
 export function CapitalMapV2({ universeCode, universeLabel, universeUnavailable, onSummary, initialProvince }: { initialProvince?: string; universeCode: string; universeLabel: string; universeUnavailable: boolean; onSummary?: (summary: PublishedMapSummary | null) => void }) {
   const publicationKey = usePublicationRefreshKey();
-  const lastVerifiedPayload = useRef<MapPayload | null>(null);
+
   const enabledUniverses = getRankingUniverseRegistry();
   const selectedSido = resolveSidoFromUniverseCode(universeCode);
   const [provinceChoice, setProvinceChoice] = useReleaseState<{ scope: string; name: string } | null>(
@@ -96,6 +96,7 @@ export function CapitalMapV2({ universeCode, universeLabel, universeUnavailable,
 
   useEffect(() => {
     if (universeUnavailable) return;
+    const reset = window.setTimeout(() => { if (active) {setState({status: "loading", payload: null, message: null}); onSummary?.(null);} }, 0);
     const controller = new AbortController();
     let active = true;
     const timeout = window.setTimeout(() => controller.abort(), 10_000);
@@ -106,6 +107,7 @@ export function CapitalMapV2({ universeCode, universeLabel, universeUnavailable,
         if (
           !response.ok ||
           payload.ok !== true ||
+          (publicationKey && [payload.publication_version, payload.generation_id, payload.publication_event_id, payload.published_at].join(":") !== publicationKey) ||
           payload.requestedUniverseCode !== universeCode ||
           payload.renderedUniverseCode !== universeCode ||
           !Array.isArray(payload.items) || payload.aggregationBasis !== "PUBLISHED_TOP1000" ||
@@ -116,18 +118,13 @@ export function CapitalMapV2({ universeCode, universeLabel, universeUnavailable,
           );
         }
         if (active) {
-          lastVerifiedPayload.current = payload;
+          window.clearTimeout(reset);
           onSummary?.(summarizePublishedMap(payload, universeCode));
           setState({ status: "ready", payload, message: null });
         }
       })
       .catch((error: unknown) => {
         if (active) {
-          const previous = lastVerifiedPayload.current;
-          if (previous?.renderedUniverseCode === universeCode) {
-            setState({ status: "ready", payload: previous, message: "갱신 확인이 지연돼 마지막으로 확인한 공개 자료를 유지하고 있어요." });
-            return;
-          }
           onSummary?.(null);
           setState({
             status: "error",
@@ -143,6 +140,7 @@ export function CapitalMapV2({ universeCode, universeLabel, universeUnavailable,
 
     return () => {
       active = false;
+      window.clearTimeout(reset);
       window.clearTimeout(timeout);
       controller.abort();
     };

@@ -34,6 +34,7 @@ import { MyHomeActions } from "./MyHomeActions";
 import { LatestVerifiedSaleClient } from "./LatestVerifiedSaleClient";
 import { getComparisonStartPath, publicRankScopeLabel } from "../../lib/koaptix/comparisonFacts";
 
+import { AreaMonthlyChart } from "./AreaMonthlyChart";
 const ComplexHistoryMiniChart = dynamic(
   () =>
     import("./ComplexHistoryMiniChart").then(
@@ -238,7 +239,7 @@ function OpenComplexDetailSheet({
   const olderRegionalEdition = !!rankUniverseCode && rankUniverseCode !== "KOREA_ALL" &&
     !!regionalSnapshot && regionalSnapshot < weeklyReferenceSnapshotDate;
   const detailKey = "detail:" + (activeComplexId ?? "");
-  const [chartPeriod, setChartPeriod] = useReleaseState<ComplexChartPeriod>(detailKey + ":period", olderRegionalEdition ? "monthly" : "weekly",
+  const [chartPeriod, setChartPeriod] = useReleaseState<ComplexChartPeriod>(detailKey + ":period", "monthly",
     v => v === "weekly" || v === "monthly" || v === "yearly");
   const [chartSource, setChartSource] = useReleaseState<"reference" | "published">(detailKey + ":source", "reference",
     v => v === "reference" || v === "published");
@@ -254,7 +255,8 @@ function OpenComplexDetailSheet({
     ? chartState
     : null;
   const chartRange = matchingChart?.range ?? null;
-  const displayedChartSource = chartRange?.referenceUnavailable ? "published" : chartSource;
+  const currentMonthly = chartPeriod === "monthly" && !olderRegionalEdition;
+  const displayedChartSource = !currentMonthly && chartRange?.referenceUnavailable ? "published" : chartSource;
   const selectedPublication = item && "publication_event_id" in item ? {
     complexId: item.complexId, marketCapKrw: item.marketCapKrw, snapshotDate: item.snapshotDate,
     universeCode: item.universeCode ?? item.universe_code, identity: item,
@@ -735,14 +737,14 @@ function OpenComplexDetailSheet({
                 <div role="group" aria-label="시총 이력 기준" className="mt-4 flex flex-wrap gap-2">
                   {([{ value: "reference", label: "추정 시총 추이" }, { value: "published", label: "당시 공개된 기록" }] as const).map((entry) => (
                     <button key={entry.value} type="button" aria-pressed={displayedChartSource === entry.value}
-                      disabled={entry.value === "reference" && chartRange?.referenceUnavailable}
+                      disabled={entry.value === "reference" && !currentMonthly && chartRange?.referenceUnavailable}
                       onClick={() => {
                         if (entry.value !== displayedChartSource) setChartSource(entry.value);
                       }}
                       className={`min-h-11 rounded-lg border border-[var(--ko-border)] px-3 py-2 text-control font-semibold disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ko-accent)] ${displayedChartSource === entry.value ? "bg-[var(--ko-accent-soft)] text-accent" : "text-muted hover:bg-[var(--ko-accent-soft)]"}`}>{entry.label}</button>
                   ))}
                 </div>
-                {chartRange?.referenceUnavailable && <p role="status" className="mt-3 text-caption text-[var(--ko-warning)]">{chartRange.referenceHistoryMissing ? "이 단지의 과거 추정값이 확인되지 않아 당시 공개된 기록을 보여드려요." : "추정 이력을 현재 순위 자료와 대조할 수 없어 당시 공개된 기록을 보여드려요."}</p>}
+                {!currentMonthly && chartRange?.referenceUnavailable && <p role="status" className="mt-3 text-caption text-[var(--ko-warning)]">{chartRange.referenceHistoryMissing ? "이 단지의 과거 추정값이 확인되지 않아 당시 공개된 기록을 보여드려요." : "추정 이력을 현재 순위 자료와 대조할 수 없어 당시 공개된 기록을 보여드려요."}</p>}
                 {reference && <details className="mt-2 text-sm text-muted">
                   <summary className="w-fit cursor-pointer py-2 font-semibold text-accent">계산 기준 보기</summary>
                   <p>각 주·월·년에 자료가 있는 마지막 기준일을 표시해요. {chartTrend ? "원래 방식으로 계산하기 어려운 월말에는 실거래로 보정한 추정값을 구분해 표시해요. 계산에 포함된 세대 수는 달마다 달라질 수 있어요." : "그날 금액을 확정할 수 없으면 날짜만 남겨요."}</p>
@@ -803,7 +805,12 @@ function OpenComplexDetailSheet({
                     <p className="mt-2">{valuationScopes.length > 1 ? "계산 범위가 다른 두 시총의 차이로는 집값이 올랐는지 내렸는지 알 수 없어요." : "표시한 날짜에는 다른 단지의 세대수도 계산에 포함됐어요. 이 단지 한 곳의 시총으로 해석할 수 없어요."}</p>
                   </aside>
                 ) : null}
-                {chartError ? (
+                {chartComplexId && currentMonthly && displayedChartSource === "reference" && <AreaMonthlyChart key={chartComplexId} complexId={String(chartComplexId)} />}
+                {currentMonthly && displayedChartSource === "reference" ? (
+                  <details className="my-3 text-sm text-muted"><summary className="cursor-pointer">이전 산식 기록 · 날짜별 금액</summary>
+                    <ul>{chartData.filter(p=>p.snapshotDate < "2026-11-28").map(p=><li key={p.snapshotDate}>{p.snapshotDate} · {p.value.toLocaleString("ko-KR")}원</li>)}</ul>
+                  </details>
+                ) : chartError ? (
                   <div role="status" className="rounded-2xl border border-[var(--ko-border)] px-4 py-4 text-sm text-down">시총 이력을 불러오지 못했습니다. 잠시 후 상세 화면을 다시 열어 주세요.</div>
                 ) : chartLoading ? (
                   <div aria-busy="true" className="flex h-[260px] items-center justify-center rounded-2xl bg-[var(--ko-accent-soft)]"><SearchProgress label="시총 이력을 불러오고 있어요" /></div>

@@ -3,6 +3,7 @@
  * the index fallback scoped to the selected service universe.
  */
 
+import { readHomeMapEdition } from "../lib/koaptix/homeMapEdition.server";
 import { HomeV2Terminal } from "../components/home/v2/HomeV2Terminal";
 import {
   getUniverseLabel,
@@ -139,6 +140,7 @@ export default async function Home({
     universeLabel,
   );
 
+  const mapEdition = universeUnavailable ? Promise.resolve(null) : readHomeMapEdition(universeCode);
   const indexChartPayload = universeUnavailable
       ? chartFallback
       : await withTimeoutFallback(
@@ -170,6 +172,7 @@ export default async function Home({
   return (
     <HomeV2Terminal
       index={indexChartPayload}
+      edition={await mapEdition}
       universeCode={universeCode}
       universeLabel={universeLabel}
       universeUnavailable={universeUnavailable}
