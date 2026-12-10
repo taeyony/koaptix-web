@@ -240,9 +240,9 @@ export function ComplexHistoryMiniChart({
   );
 
   const distinctValueCount = useMemo(() => new Set(mergedData.map(row => row.amount)).size, [mergedData]);
-  const gapByDate = useMemo(() => new Map(missingMonthEnds?.flatMap(gap =>
+  const gapByDate = new Map(missingMonthEnds?.flatMap(gap =>
     (gap.dates?.length ? gap.dates : [{ date: gap.first }]).map(day => [day.date, day] as const)
-  )), [missingMonthEnds]);
+  ));
   const tableRows = useMemo(() => {
     if (periodEntries) return [...periodEntries].reverse();
     const entries: ValuationCalendarEntry[] = mergedData.map(row => ({

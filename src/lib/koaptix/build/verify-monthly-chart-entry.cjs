@@ -7,7 +7,8 @@ const { setup } = require("./monthly-chart-model.cjs");
 
 async function verify(app) {
   const archive = require("./chart-publication-archive.cjs").prepare(app);
-  const src = file => require(path.join(app, "src", file));
+  const loadAppSource = Module.createRequire(path.join(app, "package.json"));
+  const src = file => loadAppSource(path.join(app, "src", file));
   const reference = src("lib/koaptix/data/complex-history-reference-20261015.json");
   const updates = src("lib/koaptix/data/complex-reference-updates.json");
   const boards = src("lib/koaptix/data/published-peer-boards.json").boards;

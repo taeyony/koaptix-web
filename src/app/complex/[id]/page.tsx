@@ -21,7 +21,7 @@ import { getPhaseHouseholdDisplay, phaseHouseholdSource } from "../../../lib/koa
 import { getWeeklyReferenceChange } from "../../../lib/koaptix/weeklyReferenceChange";
 import { WeeklyReferenceChange } from "../../../components/home/WeeklyReferenceChange";
 import { ScopedMonthlyReferenceChart } from "../../../components/home/ScopedMonthlyReferenceChart";
-import { AreaMonthlyChart } from "../../../components/home/AreaMonthlyChart";
+import { PeriodAreaChart } from "../../../components/home/PeriodAreaChart";
 import { canRequestMonthlyReference } from "../../../lib/koaptix/monthlyReferenceEntry.server";
 
 export const dynamic = "force-dynamic";
@@ -103,7 +103,7 @@ export default async function ComplexSharePage({
         {!facts && code === "KOREA_ALL" && result.status === "not_found" && augustDirectoryReason(resolvedParams.id) && <p data-testid="unranked-reason" className="my-4 text-sm text-muted">2026-08-31 기준 · {augustDirectoryReason(resolvedParams.id)}</p>}
         {canExplainAbsence && <UnrankedReason id={resolvedParams.id} facts={facts} />}
         {code === "KOREA_ALL" && result.status === "not_found" && !savedRank && !facts?.valuation?.published && <HouseholdCorrectionNote id={resolvedParams.id} />}
-        {(row || local) && <AreaMonthlyChart key={"v2-"+resolvedParams.id} complexId={resolvedParams.id} />}
+        {(row || local) && <PeriodAreaChart key={"v2-"+resolvedParams.id} complexId={resolvedParams.id} />}
         {(row || local) && canRequestMonthlyReference(resolvedParams.id, code, !!row) &&
           <ScopedMonthlyReferenceChart key={resolvedParams.id} complexId={resolvedParams.id} />}
         {row || local ? <LatestVerifiedSale complexId={resolvedParams.id} sale={local?.latestSale ?? null} /> : null}

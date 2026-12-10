@@ -51,14 +51,14 @@ export async function GET(request: Request) {
   }
 
   if (searchParams.get("source") === "area-v2") {
-    if (!sinceBase || mode !== "monthly" || complexIds.length > 10 || complexIds.some(id => !/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id)))) {
-      return Response.json({error:"Invalid monthly reference request"}, {status:400});
+    if (!sinceBase || !["monthly","weekly","yearly"].includes(requestedMode ?? "") || mode === "ma7" || complexIds.length > 10 || complexIds.some(id => !/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id)))) {
+      return Response.json({error:"Invalid area history period or complex IDs"}, {status:400});
     }
     try {
-      const {areaHistory}=await import("../../../lib/koaptix/areaHistoryV2.server");
+      const {areaPeriodHistory}=await import("../../../lib/koaptix/areaHistoryPeriods.server");
       const anchors=await getComplexHistoryPublicAnchors(complexIds);
-      const series=Object.fromEntries(complexIds.map(id=>[id,areaHistory(id,anchors[id])]));
-      return Response.json({method:"third_day_inclusive_avg_12m",series},{headers:{"Cache-Control":"private, no-store"}});
+      const series=Object.fromEntries(complexIds.map(id=>[id,areaPeriodHistory(id,anchors[id],mode)]));
+      return Response.json({mode,method:"third_day_inclusive_avg_12m",series},{headers:{"Cache-Control":"private, no-store"}});
     } catch { return Response.json({error:"Current chart reference unavailable"},{status:503,headers:{"Cache-Control":"no-store"}}); }
   }
   try {

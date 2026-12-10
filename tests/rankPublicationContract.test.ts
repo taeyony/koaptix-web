@@ -7,6 +7,7 @@ import { ModuleKind, transpileModule } from "typescript";
 import * as indexContract from "../src/types/koaptix";
 import * as weeklyComparison from "../src/lib/koaptix/weeklyRankComparison";
 import * as capComparison from "../src/lib/koaptix/weeklyCapComparison";
+import * as verifiedPropertyProfile from "../src/lib/koaptix/verifiedPropertyProfile";
 import * as districtIdentity from "../src/lib/koaptix/districtIdentity";
 
 import {
@@ -238,7 +239,7 @@ test("TOP1000 V1 preserves authoritative weekly movement and exact-date cap sema
   const queries = readSource("src/lib/koaptix/queries.ts");
   const types = readSource("src/lib/koaptix/types.ts");
 
-  assert.match(page, /전체 아파트 순위/);
+  assert.match(page, /아파트 공표 순위/);
   assert.match(page, /계산·비교 기준 및 이용 안내/);
   assert.match(page, /presentation="weekly-movement-full-board"/);
 
@@ -275,7 +276,7 @@ test("TOP1000 V1 preserves authoritative weekly movement and exact-date cap sema
   assert.match(exactCapHelper, /hasComparableCapEvidence\(/);
   assert.doesNotMatch(exactCapHelper, /getWeeklyAnchorDate/);
   assert.doesNotMatch(exactCapHelper, /rank_delta|rank_movement/);
-  assert.match(route, /getExactWeeklyMarketCapComparisonMap\(latestBoardDate, rows\)/);
+  assert.match(route, /getExactWeeklyMarketCapComparisonMap\(latestBoardDate, visibleRows\)/);
   assert.match(route, /history_snapshot_date: comparison\?\.history_snapshot_date \?\? null/);
   assert.match(route, /latestBoardDate,/);
 
@@ -314,14 +315,33 @@ test("rank routes have private no-store and no cross-request rank caches", () =>
     assert.doesNotMatch(source, forbiddenCacheState, `${routePath} memory cache`);
     const successResponses = countMatches(source, /\bok:\s*true,/g);
     if (routePath === "src/app/api/search/route.ts") {
-      // Existing search degradation returns no ranking rows or financial values.
-      const degraded = sourceBetween(source, '// Search keeps the requested universe identity', '...getKoaptixDeploymentHeaders()');
-      assert.match(degraded, /localItems:\s*\[\]/);
-      assert.match(degraded, /globalItems:\s*\[\]/);
-      assert.doesNotMatch(degraded, /marketCapKrw:|rank:/);
-      assert.equal(countMatches(degraded, /source:\s*"empty_degraded"/g), 1);
-      assert.equal(countMatches(source, /ok:\s*true,\s*generation_id:/g), 1);
-      assert.equal(successResponses, 2, "one published result plus one empty degraded response");
+      // Only the published response may supply ranking rows. A directory hit
+      // can identify a complex even when the ranking source is unavailable.
+      const bodies = [...source.matchAll(/return NextResponse\.json\(\s*\{\s*ok:\s*true,([\s\S]*?)\},\s*\{\s*(?:status|headers):/g)].map(match => match[1]);
+      assert.equal(bodies.length, successResponses, "every success response is classified");
+      const published = bodies.filter(body => /source:\s*localSource\.source\b/.test(body));
+      assert.equal(published.length, 1);
+      for (const field of ["generation_id", "publication_version", "publication_event_id", "published_at", "surface_code"]) {
+        assert.ok(published[0].includes(`${field}: localSource.${field}`), `published search ${field}`);
+      }
+      const candidateSources = new Map([
+        ["verified_facts_directory", "candidates"],
+        ["verified_locations", "locationOnly"],
+        ["empty_degraded", "\\[\\]"],
+      ]);
+      assert.equal(successResponses, published.length + candidateSources.size);
+      for (const [name, candidates] of candidateSources) {
+        const matches = bodies.filter(body => new RegExp(`source:\\s*"${name}"`).test(body));
+        assert.equal(matches.length, 1, name);
+        const [body] = matches;
+        assert.match(body, /localItems:\s*\[\]/);
+        assert.match(body, /globalItems:\s*\[\]/);
+        const transform = name === "empty_degraded" ? "" : "\\.map\\(discoveryPrice\\)";
+        assert.match(body, new RegExp(`discoveryCandidates:\\s*${candidates}${transform},`));
+        assert.doesNotMatch(body, /\b(?:generation_id|snapshotDate|rank|marketCapKrw):/);
+      }
+      assert.match(source, /const candidates = hits\.slice\(0, limit\)\.map\(directoryCard\)/);
+      assert.match(source, /locationOnly = scopedHits\.slice\(0, limit\)\.map\(directoryCard\)/);
     } else {
       assert.equal(successResponses, 1, `${routePath} must have exactly one ok:true response`);
     }
@@ -353,6 +373,7 @@ test("common-cohort reader requires complete pages and the same exact-week publi
         if (name === "./complexDetail") return {};
         if (name === "./universes") return {};
         if (name === "../../types/koaptix") return indexContract;
+        if (name === "./verifiedPropertyProfile") return verifiedPropertyProfile;
         throw new Error("Unexpected comparison dependency: " + name);
       },
     });
@@ -432,6 +453,7 @@ function loadIndexHistoryFixture() {
       if (name === "./districtIdentity") return districtIdentity;
       if (name === "./complexDetail") return {};
       if (name === "../../types/koaptix") return indexContract;
+      if (name === "./verifiedPropertyProfile") return verifiedPropertyProfile;
       throw new Error("Unexpected history dependency: " + name);
     },
   });

@@ -34,7 +34,7 @@ import { MyHomeActions } from "./MyHomeActions";
 import { LatestVerifiedSaleClient } from "./LatestVerifiedSaleClient";
 import { getComparisonStartPath, publicRankScopeLabel } from "../../lib/koaptix/comparisonFacts";
 
-import { AreaMonthlyChart } from "./AreaMonthlyChart";
+import { PeriodAreaChart } from "./PeriodAreaChart";
 const ComplexHistoryMiniChart = dynamic(
   () =>
     import("./ComplexHistoryMiniChart").then(
@@ -246,6 +246,7 @@ function OpenComplexDetailSheet({
   // Finish the initial reference check even if the visitor selects published
   // history before it returns. Both views use the same verified header.
   const [headerUpdate, setHeaderUpdate] = useState<(Pick<NonNullable<ComplexChartRange["referenceUpdate"]>, "calculationDate" | "value" | "partialDates" | "valuationScopes"> & { latestUnconfirmed?: string }) | null>();
+  const [archiveId,setArchiveId] = useState<string|null>(null);
   const requestedSource = headerUpdate === undefined ? "reference" : chartSource;
 
   const chartAbortRef = useRef<AbortController | null>(null);
@@ -304,7 +305,7 @@ function OpenComplexDetailSheet({
   }
 
   useEffect(() => {
-    if (!open || !chartComplexId) {
+    if (!open || !chartComplexId || archiveId !== String(chartComplexId)) {
       chartAbortRef.current?.abort();
       return;
     }
@@ -391,7 +392,7 @@ function OpenComplexDetailSheet({
       window.clearTimeout(timeout);
       controller.abort();
     };
-  }, [open, chartComplexId, chartPeriod, requestedSource]);
+  }, [open, chartComplexId, chartPeriod, requestedSource, archiveId]);
 
   async function handleShare(copyOnly = false) {
     if (!activeComplexId || typeof window === "undefined") return;
@@ -543,7 +544,6 @@ function OpenComplexDetailSheet({
   const tradeHistory = reference ? chartRange?.tradeHistory : undefined;
   const referenceUpdate = reference ? chartRange?.referenceUpdate : undefined;
   const valuationScopes = referenceUpdate?.valuationScopes ?? (chartRange?.publishedAnchorScope ? [chartRange.publishedAnchorScope] : undefined);
-  const headerScope = headerUpdate?.valuationScopes?.find(scope => scope.dates.includes(headerUpdate.calculationDate));
   const rankDateScope = snapshotDate ? valuationScopes?.find(scope => scope.dates.includes(snapshotDate)) : undefined;
   const displayedPeriods = chartTrend?.periodEntries ?? unified?.periodEntries;
   const latestPeriod = displayedPeriods?.at(-1);
@@ -609,7 +609,7 @@ function OpenComplexDetailSheet({
                   {location}
                 </p>
                 {snapshotDate ? <p className="mt-1 text-caption text-muted">{publicRankScopeLabel(rankUniverseCode)} · 순위 기준일 <time dateTime={snapshotDate}>{snapshotDate}</time>{publicationDay && <> · 공표일 <time dateTime={publicationDay}>{publicationDay}</time></>}</p> : null}
-                {headerUpdate && <p className="mt-1 text-caption font-semibold text-accent">단지 추정 시가총액 {formatMarketCapKrw(headerUpdate.value)} · <time dateTime={headerUpdate.calculationDate}>{headerUpdate.calculationDate}</time>{headerUpdate.partialDates.includes(headerUpdate.calculationDate) && " (월중)"}{headerScope && <> · {headerScope.label} {formatCount(headerScope.households)}</>}{headerUpdate.latestUnconfirmed && <span className="block font-normal text-muted">최근 기준일 {headerUpdate.latestUnconfirmed}의 시총은 확인되지 않았어요.</span>}</p>}
+                {snapshotDate && marketCap > 0 && <p className="mt-1 text-caption font-semibold text-accent">공표 시가총액 {formatMarketCapKrw(marketCap)} · <time dateTime={snapshotDate}>{snapshotDate}</time></p>}
 
                 {tierBadges.length > 0 ? (
                   <div className="mt-3 flex flex-wrap gap-2">
@@ -680,7 +680,7 @@ function OpenComplexDetailSheet({
                 value={rank != null ? `#${formatPlainNumber(rank)}` : "-"}
                 date={snapshotDate}
               />
-              <Metric label={headerUpdate || phase?.publishedScope ? "순위 기준일 추정 시가총액" : "추정 시가총액"} value={formatMarketCapKrw(marketCap)} origin={marketCap > 0 && (item || detail) ? <PriceOrigin row={(item ?? detail)!} /> : null}
+              <Metric label="공표 시가총액" value={formatMarketCapKrw(marketCap)} origin={marketCap > 0 && (item || detail) ? <PriceOrigin row={(item ?? detail)!} /> : null}
                 date={snapshotDate}
                 note={phase?.publishedScope ? `당시 시총 계산 세대수 · ${phase.publishedScope}` : undefined} />
               <Metric label="세대수" value={householdCount ? formatPlainNumber(householdCount)+"세대" : "확인 중"} />
@@ -713,6 +713,10 @@ function OpenComplexDetailSheet({
             {activeComplexId && <LatestVerifiedSaleClient complexId={activeComplexId} />}
             {fresh && <p className="mt-3 text-caption text-muted">{usesCommonComparison && item ? `${commonRankTransition(item) ?? "공통 단지 비교 자료 없음"} · ${item.weeklyRankComparison?.previousSnapshotDate ?? "전주 확인 중"} → ${item.snapshotDate ?? "기준일 확인 중"}` : "공표 순위 차이는 포함 단지 구성 변경의 영향도 받아요. 공통 단지끼리 비교한 주간 순위와 다를 수 있어요."}</p>}
             {fresh && needsMarketCapReview({ marketCapDeltaPct7d: displayMarketCapDeltaPct7d }) ? <p className="mt-2 text-caption font-semibold text-muted">큰 시총 변동 · 거래 외에 세대수 등 계산 입력의 변화도 확인이 필요해요.</p> : null}
+            {chartComplexId && <PeriodAreaChart key={chartComplexId} complexId={String(chartComplexId)} />}
+            <details key={"legacy-"+chartComplexId} className="my-4" onToggle={e=>setArchiveId(e.currentTarget.open && chartComplexId ? String(chartComplexId) : null)}>
+              <summary className="cursor-pointer py-2 text-sm text-muted">이전 산식 기록</summary>
+              {archiveId === String(chartComplexId) && <>
             <section aria-label={chartRange?.basis === "reference" ? "단지 추정 시가총액 이력" : chartRange?.basis === "restored-local-review" ? "시총 재구성 검토" : "공개 시총 이력"} className="mt-4 overflow-hidden rounded-2xl border border-[var(--ko-border)] bg-surface">
               <div className="px-4 pb-3 pt-4 sm:px-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -805,7 +809,6 @@ function OpenComplexDetailSheet({
                     <p className="mt-2">{valuationScopes.length > 1 ? "계산 범위가 다른 두 시총의 차이로는 집값이 올랐는지 내렸는지 알 수 없어요." : "표시한 날짜에는 다른 단지의 세대수도 계산에 포함됐어요. 이 단지 한 곳의 시총으로 해석할 수 없어요."}</p>
                   </aside>
                 ) : null}
-                {chartComplexId && currentMonthly && displayedChartSource === "reference" && <AreaMonthlyChart key={chartComplexId} complexId={String(chartComplexId)} />}
                 {currentMonthly && displayedChartSource === "reference" ? (
                   <details className="my-3 text-sm text-muted"><summary className="cursor-pointer">이전 산식 기록 · 날짜별 금액</summary>
                     <ul>{chartData.filter(p=>p.snapshotDate < "2026-11-28").map(p=><li key={p.snapshotDate}>{p.snapshotDate} · {p.value.toLocaleString("ko-KR")}원</li>)}</ul>
@@ -830,6 +833,8 @@ function OpenComplexDetailSheet({
                 )}
               </div>
             </section>
+              </>}
+            </details>
 
             <BetaDisclosure variant="detail" className="mt-4" />
 
@@ -894,11 +899,7 @@ function OpenComplexDetailSheet({
                   {ageYears != null ? (
                     <DetailRow label="준공 후 지난 기간" value={`${ageYears}년차`} />
                   ) : null}
-                  {reference && headerUpdate ? (
-                    <DetailRow label={`단지 추정 시가총액 · ${headerUpdate.calculationDate}${headerUpdate.partialDates.includes(headerUpdate.calculationDate) ? " (월중)" : ""}`} value={`${formatPlainNumber(headerUpdate.value)}원`} />
-                  ) : chartData.length > 0 ? (
-                    <DetailRow label={chartRange?.basis === "reference" ? "참고 이력 최종 기준일" : chartRange?.basis === "restored-local-review" ? "재구성 검토 최종 기준일" : "공개 시총 이력 최종 기준일"} value={chartData[chartData.length - 1].snapshotDate} />
-                  ) : null}
+                  {snapshotDate && marketCap > 0 && <DetailRow label={"공표 시가총액 · "+snapshotDate} value={formatPlainNumber(marketCap)+"원"} />}
                 </>
               )}
             </div>
