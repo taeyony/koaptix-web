@@ -608,8 +608,8 @@ function OpenComplexDetailSheet({
                 <p className="mt-1 truncate text-sm text-white/50 sm:text-control">
                   {location}
                 </p>
-                {snapshotDate ? <p className="mt-1 text-caption text-muted">{publicRankScopeLabel(rankUniverseCode)} · 순위 기준일 <time dateTime={snapshotDate}>{snapshotDate}</time>{publicationDay && <> · 공표일 <time dateTime={publicationDay}>{publicationDay}</time></>}</p> : null}
-                {snapshotDate && marketCap > 0 && <p className="mt-1 text-caption font-semibold text-accent">공표 시가총액 {formatMarketCapKrw(marketCap)} · <time dateTime={snapshotDate}>{snapshotDate}</time></p>}
+                {snapshotDate ? <p className="mt-1 text-caption text-muted">{publicRankScopeLabel(rankUniverseCode)} · 순위 기준일 <time className="inline-block whitespace-nowrap" dateTime={snapshotDate}>{snapshotDate}</time>{publicationDay && <> · 공표일 <time className="inline-block whitespace-nowrap" dateTime={publicationDay}>{publicationDay}</time></>}</p> : null}
+                {snapshotDate && marketCap > 0 && <p className="mt-1 text-caption font-semibold text-accent">공표 시가총액 {formatMarketCapKrw(marketCap)} · <time className="inline-block whitespace-nowrap" dateTime={snapshotDate}>{snapshotDate}</time></p>}
 
                 {tierBadges.length > 0 ? (
                   <div className="mt-3 flex flex-wrap gap-2">

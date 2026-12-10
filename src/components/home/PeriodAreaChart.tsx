@@ -36,8 +36,13 @@ export function PeriodPlot({series:s,period}:{series:AreaSeries; period:AreaPeri
   if(!dates.length) return <p>확인된 기준일이 없어요.</p>;
   const ranges=s.reviewRanges??{}, notes=s.basketNotes??{};
   const max=Math.max(1,...values.map(v=>v??0),...Object.values(ranges).map(r=>r.high));
-  const scale=Math.pow(10,Math.floor(Math.log10(max)));
-  const top=Math.ceil(max/scale*2)/2*scale;
+  const unit = max >= 1e12 ? {name:"조 원", won:1e12} : {name:"억 원", won:1e8};
+  const targetStep = max / unit.won / 5;
+  const magnitude = 10 ** Math.floor(Math.log10(targetStep));
+  const step = ([1, 2, 2.5, 5, 10].find(n => n * magnitude >= targetStep) ?? 10) * magnitude;
+  const intervals = Math.ceil(max / unit.won / step);
+  const yTicks = Array.from({length:intervals+1}, (_,i) => i * step);
+  const top = intervals * step * unit.won;
   const left=57,right=492,bottom=153,upper=15;
   const time=dates.map(Date.parse);
   const x=(i:number)=>left+(right-left)*(time[i]-time[0])/Math.max(1,time[time.length-1]-time[0]);
@@ -52,12 +57,12 @@ export function PeriodPlot({series:s,period}:{series:AreaSeries; period:AreaPeri
     <p className="mt-2 text-sm text-muted">{s.policy==="retro"?"현재 세대 구성 기준 추정":"해당 시점의 세대 구성 기준"} · 가격 확인 세대 95% 이상{s.estimatedRent?" · 임대 세대 배분 추정 포함":""}</p>
     {Object.keys(ranges).length>0 && <p className="text-sm text-muted">빈 원과 점선은 이전 표시액이에요. 확인 중인 금액 범위는 표에서 함께 볼 수 있어요.</p>}
     {Object.keys(notes).length>0 && <p className="text-sm text-muted">거래 수가 달라진 기준일은 표에 함께 표시했어요.</p>}
-    <p className="mt-4 text-xs text-muted">시가총액 (조 원)</p>
+    <p className="mt-4 text-xs text-muted">시가총액 ({unit.name})</p>
     <svg viewBox="0 0 500 184" width="100%" role="group" aria-label={name+" 시가총액 차트"} tabIndex={0}
       onKeyDown={e=>{if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();setActive(i=>Math.max(0,Math.min(dates.length-1,(i??dates.length-1)+(e.key==="ArrowLeft"?-1:1))));}}}
-      onPointerMove={e=>selectPoint(e)} onPointerDown={e=>selectPoint(e)} className="block w-full text-accent">
-      {[0,1,2,3,4].map(k=>{const v=top*k/4;return <g key={k}><line x1={left} x2={right} y1={y(v)} y2={y(v)} stroke="currentColor" opacity=".18"/>
-        <text x={left-6} y={y(v)+4} textAnchor="end" fontSize="15" fill="currentColor">{Number((v/1e12).toPrecision(3))}</text></g>;})}
+      onPointerMove={e=>selectPoint(e)} onPointerDown={e=>selectPoint(e)} className="block w-full rounded-lg text-accent outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+      {yTicks.map(tick=>{const v=tick*unit.won;return <g key={tick} data-axis-amount={v}><line x1={left} x2={right} y1={y(v)} y2={y(v)} stroke="currentColor" opacity=".18"/>
+        <text x={left-6} y={y(v)+4} textAnchor="end" fontSize="15" fill="currentColor">{Number(tick.toPrecision(8)).toLocaleString("ko-KR", {maximumFractionDigits:8})}</text></g>;})}
       {ticks.map((i,j)=><text key={i} data-axis-date={dates[i]} x={x(i)} y="177" textAnchor={j===0?"start":j===ticks.length-1?"end":"middle"} fontSize="15" fill="currentColor">{dates[i]}</text>)}
       {values.map((v,i)=>v===null?null:<g key={dates[i]}>
         {i>0 && values[i-1]!==null && !s.cuts.includes(dates[i]) && <line x1={x(i-1)} x2={x(i)} y1={y(values[i-1]!)} y2={y(v)} stroke="currentColor" strokeWidth="2" strokeDasharray={ranges[dates[i]]||ranges[dates[i-1]]?"3 3":undefined}/>}
