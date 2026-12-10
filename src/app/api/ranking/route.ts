@@ -19,6 +19,7 @@ import {
 import {
   getExactWeeklyMarketCapComparisonMap,
   getCommonWeeklyRankComparisons,
+  WeeklyPredecessorUnavailable,
   getLatestRankBoard,
   fetchRegionFallbackMap,
   toNullableNumber,
@@ -535,10 +536,14 @@ export async function GET(request: NextRequest) {
     const visibleRows = small ? rows.slice(0,home ? 10 : limit) : rows;
     const weekly = !small || currentRankingWeek(latestBoardDate);
     const includeCommonComparison = weekly && searchParams.get("comparison") === "common";
+    let missingWeeklyPredecessor = false;
     const [weeklyCapComparisonByComplexId, commonComparison, regions, totals] = await Promise.all([
       latestBoardDate && weekly ? getExactWeeklyMarketCapComparisonMap(latestBoardDate, visibleRows) : Promise.resolve(new Map()),
       includeCommonComparison
-        ? getCommonWeeklyRankComparisons(rows).catch(() => null)
+        ? getCommonWeeklyRankComparisons(rows).catch((error: unknown) => {
+            missingWeeklyPredecessor = error instanceof WeeklyPredecessorUnavailable;
+            return null;
+          })
         : Promise.resolve(null),
       fetchRegionFallbackMap(createRankingRouteSupabase(), visibleRows.map(row => Number(row.complex_id))),
       home || fullHome ? getPublicationTotals(createRankingRouteSupabase(), identity) : null,
@@ -589,6 +594,7 @@ export async function GET(request: NextRequest) {
         weeklyRankComparison: {
           status: commonComparison ? "ready" as const : "unavailable" as const,
           basis: "COMMON_COMPLEXES" as const,
+          ...(missingWeeklyPredecessor ? { unavailableReason: "NO_WEEKLY_PREDECESSOR" as const } : {}),
           snapshotDate: latestBoardDate,
           previousSnapshotDate: new Date(new Date(latestBoardDate + "T00:00:00Z").getTime() - 7 * 86_400_000).toISOString().slice(0, 10),
           currentPublishedCount: commonComparison?.currentPublishedCount ?? null,

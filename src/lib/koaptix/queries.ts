@@ -518,6 +518,8 @@ const PUBLISHED_UNIVERSE_SERVICE_VIEW =
 /** Read the complete current population, pinned to the caller's publication.
  * Stored exact-week predecessors are reused; no price/eligibility recalculation.
  */
+export class WeeklyPredecessorUnavailable extends Error {}
+
 export async function getCommonWeeklyRankComparisons(currentRows: DbLatestRankBoardRow[]) {
   const identity = requireUniformUniverseServicePublication(currentRows);
   const supabase = createServerSupabase();
@@ -541,8 +543,12 @@ export async function getCommonWeeklyRankComparisons(currentRows: DbLatestRankBo
   ]);
   const pages = [first];
   if (first.error || first.count == null || first.count < 1 || first.count > 20_000) throw new Error("Common rank population unavailable");
-  if (currentness.error || !currentness.data || Number(currentness.data.row_count) !== first.count || currentness.data.source_previous_snapshot_date !== previousWeekDate(identity.snapshot_date)) {
+  if (currentness.error || !currentness.data || Number(currentness.data.row_count) !== first.count) {
     throw new Error("Exact weekly population provenance unavailable");
+  }
+  requireUniformUniverseServicePublication([...currentRows, currentness.data], identity.universe_code);
+  if (currentness.data.source_previous_snapshot_date !== previousWeekDate(identity.snapshot_date)) {
+    throw new WeeklyPredecessorUnavailable("No published predecessor at the weekly reference date");
   }
   // At most three requests at once; never calculate from a truncated population.
   for (let offset = pageSize; offset < first.count; offset += pageSize * 3) {

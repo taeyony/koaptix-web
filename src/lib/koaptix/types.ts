@@ -191,6 +191,7 @@ export type WeeklyRankComparison = {
 };
 
 export type WeeklyRankComparisonMetadata = {
+  unavailableReason?: "NO_WEEKLY_PREDECESSOR";
   status: "ready" | "unavailable";
   basis: "COMMON_COMPLEXES";
   snapshotDate: string;

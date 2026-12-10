@@ -285,7 +285,9 @@ export function HomeV2LiveBoard({ universeCode, universeLabel, universeUnavailab
         </div>
         {state.status === "ready" && state.error ? <p className="mt-3 text-caption text-muted" role="status">{state.error}</p> : null}
         {state.status === "ready" && fresh && state.metadata.weeklyRankComparison?.status === "unavailable" ? (
-          <p className="mt-3 text-caption text-muted" role="status">공통 단지 전체를 확인하지 못해 주간 비교는 잠시 비워 뒀어요. 현재 공표 순위는 그대로 볼 수 있어요.</p>
+          <p className="mt-3 text-caption text-muted" role="status">{state.metadata.weeklyRankComparison.unavailableReason === "NO_WEEKLY_PREDECESSOR"
+            ? `주간 비교에는 일주일 전(${state.metadata.weeklyRankComparison.previousSnapshotDate}) 순위표가 필요해요. 이번 판에는 그 날짜의 비교 자료가 없어요.`
+            : "두 주의 공통 단지 순위를 확인할 수 없어 이번 판의 주간 변동을 표시하지 않아요."}</p>
         ) : null}
 
         <div className="home-v2-region-selector mt-6">

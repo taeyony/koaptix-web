@@ -43,7 +43,7 @@ export default function RankingDataDates({ snapshotDate, publishedAt, pending = 
   const dates = [
     ["순위 기준일", snapshotDate, rankTestId],
     ["공표일", publicationDay(publishedAt)],
-    ["실거래 자료 확인일", VERIFIED_SALES_AS_OF],
+    ["단지 상세 실거래 자료 확인일", VERIFIED_SALES_AS_OF],
   ] as const;
   return (
     <dl aria-label="순위와 실거래의 날짜" data-testid="ranking-data-dates"
