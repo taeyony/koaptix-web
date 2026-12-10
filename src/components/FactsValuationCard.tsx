@@ -31,7 +31,7 @@ export function FactsValuationCard({id, evidence, households, ranking}: {
   const required = Math.ceil(total * 95 / 100);
   return <section aria-labelledby="facts-cap-heading" className="my-5 rounded-2xl border border-[var(--ko-border)] bg-surface p-5">
     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-      <h2 id="facts-cap-heading" className="text-lg font-bold">단지 참고 시가총액</h2>
+      <h2 id="facts-cap-heading" className="text-lg font-bold">이전 산식 기록 · 단지 참고 시가총액</h2>
       <span className="text-caption text-muted"><time dateTime={asOf}>{asOf}</time> 기준</span>
     </div>
     {reference ? <>

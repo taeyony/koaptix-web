@@ -16,6 +16,7 @@ export function valuationSubtotalKrw(partial: ValuationSubtotal) {
 }
 
 export function directoryDateLabel(key: string) {
+  if (key.startsWith("current:")) return { date: key.slice(8), basis: "전국 공표 시총" };
   return key.startsWith("published:")
     ? {date: key.slice("published:".length), basis: "당시 공표 시총"}
     : {date: key, basis: "참고 시총"};

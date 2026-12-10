@@ -49,7 +49,7 @@ const mapUniverses: Record<string, string> = {
   "north-gyeongsang": "GYEONGBUK_ALL", "south-gyeongsang": "GYEONGNAM_ALL", jeju: "JEJU_ALL",
 };
 
-type MapPayload = {
+export type MapPayload = {
   ok?: boolean; generation_id?: string; publication_event_id?: string; publication_version?: number; published_at?: string;
   requestedUniverseCode?: string;
   renderedUniverseCode?: string;
@@ -78,7 +78,7 @@ function totalLabel(value: number): string {
     : "—";
 }
 
-export function CapitalMapV2({ universeCode, universeLabel, universeUnavailable, onSummary, initialProvince }: { initialProvince?: string; universeCode: string; universeLabel: string; universeUnavailable: boolean; onSummary?: (summary: PublishedMapSummary | null) => void }) {
+export function CapitalMapV2({ universeCode, universeLabel, universeUnavailable, onSummary, initialProvince, initialPayload }: { initialPayload?: MapPayload | null; initialProvince?: string; universeCode: string; universeLabel: string; universeUnavailable: boolean; onSummary?: (summary: PublishedMapSummary | null) => void }) {
   const publicationKey = usePublicationRefreshKey();
 
   const enabledUniverses = getRankingUniverseRegistry();
@@ -88,7 +88,7 @@ export function CapitalMapV2({ universeCode, universeLabel, universeUnavailable,
     v => v === null || typeof v === "object" && v !== null && "scope" in v && v.scope === universeCode && "name" in v && typeof v.name === "string");
   const [showAllProvinces, setShowAllProvinces] = useReleaseState("capital-map:" + universeCode + ":all", false);
   const [retryKey, setRetryKey] = useState(0);
-  const [state, setState] = useState<MapState>({
+  const [state, setState] = useState<MapState>(initialPayload ? { status: "ready", payload: initialPayload, message: null } : {
     status: "loading",
     payload: null,
     message: null,
@@ -96,6 +96,8 @@ export function CapitalMapV2({ universeCode, universeLabel, universeUnavailable,
 
   useEffect(() => {
     if (universeUnavailable) return;
+    if (initialPayload && retryKey === 0 && initialPayload.renderedUniverseCode === universeCode &&
+        (!publicationKey || [initialPayload.publication_version, initialPayload.generation_id, initialPayload.publication_event_id, initialPayload.published_at].join(":") === publicationKey)) return;
     const reset = window.setTimeout(() => { if (active) {setState({status: "loading", payload: null, message: null}); onSummary?.(null);} }, 0);
     const controller = new AbortController();
     let active = true;
@@ -144,7 +146,7 @@ export function CapitalMapV2({ universeCode, universeLabel, universeUnavailable,
       window.clearTimeout(timeout);
       controller.abort();
     };
-  }, [retryKey, universeCode, universeUnavailable, onSummary, publicationKey]);
+  }, [retryKey, universeCode, universeUnavailable, onSummary, publicationKey, initialPayload]);
 
   const districts = state.status === "ready" ? state.payload.items ?? emptyDistricts : emptyDistricts;
   const unified = universeCode === "KOREA_ALL" && state.status === "ready" && (state.payload.snapshot_date ?? "") >= "2026-07-01";

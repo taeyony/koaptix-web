@@ -1,23 +1,20 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
+
 import { usePublicationRefreshKey } from "../../../components/home/PublicationAutoRefresh";
 import { publicComplexName } from "../../../lib/koaptix/rankingPresentation";
-import dynamic from "next/dynamic";
+import { CapitalMapV2 as RegionalMap, type MapPayload } from "../../../components/home/v2/CapitalMapV2";
 import { REGIONAL_BOARDS, REGION_DIRECTORY, SPECIAL_CITY, specialCityDistricts, matchesRegionQuery, broaderSearches } from "../../../lib/koaptix/jeonnamGwangju";
 import { readRegionalBoards, type RegionalDirectory } from "../../../lib/koaptix/regionalPublishedDirectory";
 import { complexDirectoryHref, INTEGRATED_DIRECTORY_SCOPE, publishedDirectoryHref } from "../../../lib/koaptix/regionComplexDirectory";
-import initial from "../../../lib/koaptix/data/jeonnam-gwangju-published-20260703.json";
-
-const RegionalMap = dynamic(() => import("../../../components/home/v2/CapitalMapV2").then(m=>m.CapitalMapV2));
 const won = new Intl.NumberFormat("ko-KR");
 const regionLabel = (code: string) => code === "GWANGJU_ALL" ? "광주권" : "전남권";
 
 type LocationRow = {id:string;name:string;aliases:string[];district:string;dong:string;board:string};
 type DirectoryProps = {locations: LocationRow[]};
-export default function RegionDirectory({locations}: DirectoryProps) {
-  const params = useSearchParams();
+export default function RegionDirectory({locations, queryString, initialDirectory, initialMap}: DirectoryProps & { queryString: string; initialDirectory: RegionalDirectory | null; initialMap: MapPayload | null }) {
+  const params = new URLSearchParams(queryString);
   const initialQuery = params.get("q") || "";
   const mapOpen = params.get("view") === "map";
   const filters = { universe: INTEGRATED_DIRECTORY_SCOPE, q: initialQuery, district: params.get("district") ?? "", asOf: params.get("asOf") ?? "" };
@@ -29,24 +26,22 @@ export default function RegionDirectory({locations}: DirectoryProps) {
       <a className="ko-text-link" href={REGION_DIRECTORY+"?view=published"} aria-current={!mapOpen ? "page" : undefined}>권역별 공표 비교</a>
       <a className="ko-text-link" href={REGION_DIRECTORY+"?view=map"} aria-current={mapOpen ? "page" : undefined}>전국 공개 표본 지도</a>
     </nav>
-    {mapOpen ? <RegionalMap universeCode="KOREA_ALL" universeLabel="전국" universeUnavailable={false} initialProvince={SPECIAL_CITY} /> :
-      <DirectorySearch key={params.toString()} initialQuery={initialQuery} initialDistrict={params.get("district")?.split(/\s+/).pop() ?? ""} locations={locations} />}
+    {mapOpen ? <RegionalMap universeCode="KOREA_ALL" universeLabel="전국" universeUnavailable={false} initialPayload={initialMap} initialProvince={SPECIAL_CITY} /> :
+      <DirectorySearch key={queryString + (initialDirectory?.stamp ?? "")} initialDirectory={initialDirectory} initialQuery={initialQuery} initialDistrict={params.get("district")?.split(/\s+/).pop() ?? ""} locations={locations} />}
   </>;
 }
 
-function DirectorySearch({ initialQuery, initialDistrict, locations }: DirectoryProps & { initialQuery: string; initialDistrict: string }) {
+function DirectorySearch({ initialQuery, initialDistrict, locations, initialDirectory }: DirectoryProps & { initialDirectory: RegionalDirectory | null; initialQuery: string; initialDistrict: string }) {
   const stamp = usePublicationRefreshKey();
-  const [directory, setDirectory] = useState<RegionalDirectory>(initial);
+  const [directory, setDirectory] = useState(initialDirectory);
   const [refreshFailed, setRefreshFailed] = useState(false);
   const [query, setQuery] = useState(initialQuery);
   const [district, setDistrict] = useState(initialDistrict);
   const [limit, setLimit] = useState(30);
 
-  // The shipped public snapshot avoids two full board reads on ordinary visits.
-  // Only a new publication needs both existing public endpoints.
   useEffect(() => {
-    if (!stamp || stamp === directory.stamp) return;
-    if (Number(stamp.split(":")[0]) <= Number(directory.stamp.split(":")[0])) { setRefreshFailed(true); return; }
+    if (!stamp || stamp === directory?.stamp) return;
+    if (directory && Number(stamp.split(":")[0]) <= Number(directory.stamp.split(":")[0])) { setRefreshFailed(true); return; }
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 30000);
     let active = true;
@@ -61,24 +56,24 @@ function DirectorySearch({ initialQuery, initialDistrict, locations }: Directory
     }).catch(() => { if (active) setRefreshFailed(true); })
       .finally(() => window.clearTimeout(timer));
     return () => { active = false; window.clearTimeout(timer); controller.abort(); };
-  }, [stamp, directory.stamp]);
+  }, [stamp, directory]);
 
-  const districts = useMemo(() => Array.from(new Set([...specialCityDistricts, ...directory.rows.map(r => r.district)])).sort((a,b) => a.localeCompare(b,"ko")), [directory]);
+  const districts = useMemo(() => Array.from(new Set([...specialCityDistricts, ...(directory?.rows ?? []).map(r => r.district)])).sort((a,b) => a.localeCompare(b,"ko")), [directory]);
   const visibleDistrict = districts.includes(district) ? district : "";
   const matchingLocations = useMemo(() => query.trim().length < 2 ? [] : locations.filter(row =>
     (!visibleDistrict || row.district === visibleDistrict) &&
     [row.name,...row.aliases].some(name=>matchesRegionQuery({...row,name},query))
   ),[query,locations,visibleDistrict]);
   const matchedBoards = useMemo(() => new Map(matchingLocations.map(row => [row.id, row.board])), [matchingLocations]);
-  const rows = useMemo(() => directory.rows.filter(row =>
+  const rows = useMemo(() => (directory?.rows ?? []).filter(row =>
     (!visibleDistrict || row.district === visibleDistrict) &&
     (matchesRegionQuery(row,query) || matchedBoards.get(String(row.id)) === row.board)
   ), [directory,query,visibleDistrict,matchedBoards]);
+  if (!directory || (stamp && stamp !== directory.stamp)) return <p role="status" className="mt-4">{refreshFailed || !directory ? "현재 공표 행사의 두 권역 목록을 함께 확인할 수 없습니다." : "새 공표 행사의 두 권역 목록을 불러오는 중입니다."}</p>;
   return <>
     <h2 className="mt-6 text-xl font-bold">광주권·전남권 공표 시가총액 비교</h2>
     <p className="mt-2 text-sm text-muted"><time dateTime={directory.date}>{directory.date}</time> 기준 · 두 권역이 공표한 {won.format(directory.rows.length)}곳을 금액순으로 표시합니다. 마지막 금액은 이 목록 안의 최솟값입니다.</p>
     <a className="ko-text-link inline-flex min-h-11 items-center" href={complexDirectoryHref({universe: INTEGRATED_DIRECTORY_SCOPE, district: visibleDistrict, q: query})}>공표 순위 밖 단지와 참고 시총 찾기 ↗</a>
-    {stamp && stamp !== directory.stamp && <p role="status" className="mt-2 text-sm text-muted">{refreshFailed ? "새 공표본의 두 권역을 함께 확인할 수 없어 위 기준일의 목록을 표시합니다." : "새 공표본을 확인하고 있어요."}</p>}
     <div className="my-6 grid gap-3 sm:grid-cols-[2fr_1fr]">
       <label className="font-semibold">단지명·지역명
         <input type="search" value={query} onChange={e=>{setQuery(e.target.value);setLimit(30);}} placeholder="예: 광주 서구 더샵염주, 전남 순천시"

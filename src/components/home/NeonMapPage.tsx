@@ -3,7 +3,8 @@
 import dynamic from "next/dynamic";
 import { SPECIAL_CITY, REGION_DIRECTORY, isRegionalBoard } from "../../lib/koaptix/jeonnamGwangju";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import type { PublishedMapSummary } from "../../lib/koaptix/mapPresentation";
+import { useRouter } from "next/navigation";
 import { getMapUniverseRegistry, getUniverseLabel, resolveUniverseRequest } from "../../lib/koaptix/universes";
 import type { RankingItem } from "../../lib/koaptix/types";
 import { ThemeToggle } from "./ThemeToggle";
@@ -16,10 +17,9 @@ const ExistingNeonMap = dynamic(() => import("./NeonMap").then((module) => modul
   loading: () => <p className="flex min-h-[520px] items-center justify-center p-6 text-ink" role="status">상세 지도 화면을 준비하고 있어요…</p>,
 });
 
-export function NeonMapPage() {
-  const params = useSearchParams();
+export function NeonMapPage({universe, summary}: {universe: string | null; summary: PublishedMapSummary | null}) {
   const router = useRouter();
-  const resolution = resolveUniverseRequest(params.get("universe"), { capability: "map" });
+  const resolution = resolveUniverseRequest(universe, { capability: "map" });
   const code = resolution.requestedUniverseCode;
   const available = !resolution.universeUnavailable;
   const configured = Boolean(process.env.NEXT_PUBLIC_KAKAO_MAP_API_KEY);
@@ -39,6 +39,7 @@ export function NeonMapPage() {
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-1">
         <div>
           <h1 className="text-lg font-bold"><Link href="/">KOAPTIX</Link><span className="ml-3 text-base font-semibold">지역별 시가총액</span></h1>
+          {summary && <p className="text-sm text-muted">지도 기준일 <time dateTime={summary.snapshotDate}>{summary.snapshotDate}</time> · 지도 표본 {summary.complexCount.toLocaleString("ko-KR")}곳</p>}
         </div>
         <nav className="flex flex-wrap items-center gap-4" aria-label="지도 페이지 탐색">
           <Link className="ko-text-link" href="/#capital-map">전국 요약 지도</Link>

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
+import { readPublicMap } from "../../lib/koaptix/publicSurfaceEdition.server";
+import { resolveUniverseRequest } from "../../lib/koaptix/universes";
 import { NeonMapPage } from "../../components/home/NeonMapPage";
 
 export const metadata: Metadata = {
@@ -8,6 +9,10 @@ export const metadata: Metadata = {
   alternates: { canonical: "/map" },
 };
 
-export default function MapPage() {
-  return <Suspense fallback={<p className="p-8 text-ink" role="status">상세 지도를 준비하고 있어요…</p>}><NeonMapPage /></Suspense>;
+export default async function MapPage({searchParams}: {searchParams: Promise<{universe?: string | string[]}>}) {
+  const params = await searchParams;
+  const universe = Array.isArray(params.universe) ? params.universe[0] : params.universe;
+  const scope = resolveUniverseRequest(universe ?? null, { capability: "map" });
+  const result = scope.universeUnavailable ? null : await readPublicMap(scope.requestedUniverseCode);
+  return <NeonMapPage universe={universe ?? null} summary={result?.summary ?? null} />;
 }

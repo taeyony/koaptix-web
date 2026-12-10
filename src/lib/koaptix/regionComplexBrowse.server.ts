@@ -1,3 +1,4 @@
+import type { getCurrentDirectory } from "./currentDirectory.server";
 import { districtSidoLabel, parseDistrictIdentity, placeStem, resolveCanonicalSidoLabel } from "./districtIdentity";
 import { directoryReferenceCap, referenceDates } from "./directoryReferenceCaps.server";
 import { districtMatchesSearchScope, getLegacyOperationalMacroRegionCodePrefix, searchDistrictKey } from "./regionAliasLegacyCompatibility";
@@ -11,8 +12,11 @@ import { regionalSubtotals } from "./regionalSubtotals.server";
 
 const pageSize = 30;
 const compareKorean = new Intl.Collator("ko", {numeric:true});
-type BrowseHit = DirectoryHit & {publication?:{universe:string;date:string}};
+type BrowseHit = DirectoryHit & {currentOnly?: boolean; publication?:{universe:string;date:string}};
 let index: BrowseHit[] | undefined;
+function compareHits(a: BrowseHit, b: BrowseHit) {
+  return Number(/^\(?\d+[-번]/.test(a.name)) - Number(/^\(?\d+[-번]/.test(b.name)) || compareKorean.compare(a.name,b.name) || Number(a.id)-Number(b.id);
+}
 function indexedComplexes(): BrowseHit[] {
   if (index) return index;
   const named = verifiedDirectoryLocations();
@@ -24,7 +28,7 @@ function indexedComplexes(): BrowseHit[] {
     extra.push({id:row.id,name:row.name,district:row.district,locality:row.dong,districtCode:row.sgg ?? undefined,
       trade:false,publication:{universe:row.code,date:row.date}});
   }
-  index = [...named,...extra].sort((a,b)=>Number(/^\(?\d+[-번]/.test(a.name)) - Number(/^\(?\d+[-번]/.test(b.name)) || compareKorean.compare(a.name,b.name) || Number(a.id)-Number(b.id));
+  index = [...named,...extra].sort(compareHits);
   return index;
 }
 function districtLabel(hit: BrowseHit) {
@@ -34,8 +38,9 @@ function districtLabel(hit: BrowseHit) {
   return [region,hit.district].filter(Boolean).join(" ");
 }
 
-export function browseRegionComplexes(filters: DirectoryFilters, page: number) {
+export function browseRegionComplexes(filters: DirectoryFilters, page: number, current?: Awaited<ReturnType<typeof getCurrentDirectory>>) {
   const {universe, q = "", district = "", asOf = ""} = filters;
+  const currentPrices = new Map(current?.rows.map(r => [r.id, r.krw]));
   const national = universe === DEFAULT_UNIVERSE_CODE;
   const integrated = universe === INTEGRATED_DIRECTORY_SCOPE;
   const sgg = /^SGG_(\d{5})$/.exec(universe)?.[1];
@@ -45,7 +50,14 @@ export function browseRegionComplexes(filters: DirectoryFilters, page: number) {
   const dates = [...new Set([...referenceDates(), ...Array.from(subtotals.values(), row => row.date)])]
     .sort((a,b) => Number(a.startsWith("published:")) - Number(b.startsWith("published:")) || b.localeCompare(a));
   if ((!national && typeof scope !== "string") || (asOf && !dates.includes(asOf)) || q.length > 100 || district.length > 80) return null;
-  const scoped = indexedComplexes().filter(hit => {
+  const indexed = indexedComplexes();
+  const known = new Set(indexed.map(hit => hit.id));
+  const newMembers: BrowseHit[] = (current?.rows ?? []).filter(row => !known.has(row.id)).map(row => ({
+    id: row.id, name: row.name, district: row.district, districtCode: row.districtCode,
+    locality: row.dong, trade: false, currentOnly: true,
+  }));
+  const members = newMembers.length ? [...indexed, ...newMembers].sort(compareHits) : indexed;
+  const scoped = members.filter(hit => {
     if (national) return true;
     if (hit.publication && !sgg) return integrated
       ? ["GWANGJU_ALL","JEONNAM_ALL"].includes(hit.publication.universe) : hit.publication.universe === universe;
@@ -76,13 +88,15 @@ export function browseRegionComplexes(filters: DirectoryFilters, page: number) {
       return true;
     }).map(term => term.word);
     if (!nameTerms.length) return true;
-    return Boolean(hit.publication && matchesComplexNameQuery(hit.name, nameTerms.join(" ")));
+    return Boolean((hit.publication || hit.currentOnly) && matchesComplexNameQuery(hit.name, nameTerms.join(" ")));
   });
 
   // Latest mode compares the newest dated amount for each site; a selected date is strictly historical.
   const byAmount = filters.order === "amount";
   const lookUpDates = byAmount ? [...dates].sort((a,b) => directoryDateLabel(b).date.localeCompare(directoryDateLabel(a).date)) : dates;
   const valuation = (id: string) => {
+    const currentAmount = currentPrices.get(id);
+    if (!asOf && currentAmount !== undefined && current) return { dateKey: "current:" + current.date, amount: currentAmount, partial: undefined };
     const dateKey = asOf || lookUpDates.find(day => directoryReferenceCap(id,day) !== null);
     const amount = dateKey ? directoryReferenceCap(id,dateKey) : null;
     const partial = subtotals.get(id);
@@ -111,12 +125,12 @@ export function browseRegionComplexes(filters: DirectoryFilters, page: number) {
   const rows = ordered.slice(offset,offset+pageSize).map(hit => {
     const { dateKey, amount, partial } = valuation(hit.id);
     const publication = hit.publication;
-    const href = publication ? "/ranking?" + new URLSearchParams({universe:publication.universe,complexId:hit.id}) : "/complex/"+hit.id+"/facts";
+    const href = currentPrices.has(hit.id) ? "/complex/" + hit.id : publication ? "/ranking?" + new URLSearchParams({universe:publication.universe,complexId:hit.id}) : "/complex/"+hit.id+"/facts";
     return {id:hit.id, name:hit.name, location:[districtLabel(hit),hit.locality].filter(Boolean).join(" "), ...(dateKey ? directoryDateLabel(dateKey) : {}), amount, href,
-      partial, publishedDate:publication?.date};
+      partial, publishedDate:currentPrices.has(hit.id) ? undefined : publication?.date};
   });
   const label = integrated ? SPECIAL_CITY : sgg && scoped.length ? districtLabel(scoped[0]) : getUniverseLabel(universe);
-  const publicationOnlyCount=scoped.filter(hit=>hit.publication).length;
+  const publicationOnlyCount=scoped.filter(hit=>hit.publication || hit.currentOnly).length;
   return {label, dates, districts, activeDistrict, scopedCount:scoped.length, searchIndexCount:scoped.length-publicationOnlyCount, publicationOnlyCount, foundCount:found.length,
     pricedCount:amounts.size, partialCount, page:selectedPage, pages, rows};
 }

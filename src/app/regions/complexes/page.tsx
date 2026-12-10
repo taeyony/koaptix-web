@@ -1,3 +1,4 @@
+import { getCurrentDirectory } from "../../../lib/koaptix/currentDirectory.server";
 import { regionChoices } from "../../../lib/koaptix/regionChoices";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -21,7 +22,8 @@ export default async function RegionalComplexDirectory({searchParams}: {searchPa
   const read = (key: string) => typeof params[key] === "string" ? params[key].trim() : "";
   const byAmount = read("order") !== "name";
   const filters: DirectoryFilters = {universe:read("universe") || DEFAULT_UNIVERSE_CODE, district:read("district"), q:read("q"), asOf:read("asOf"), order:byAmount ? "amount" : "name"};
-  const data = browseRegionComplexes(filters, Number(read("page") || 1));
+  const current = filters.asOf ? null : await getCurrentDirectory();
+  const data = browseRegionComplexes(filters, Number(read("page") || 1), current);
   if (!data) notFound();
   const selected = filters.asOf ? directoryDateLabel(filters.asOf) : null;
   return <main className="mx-auto min-h-screen max-w-4xl px-4 py-8 text-ink sm:px-8">
@@ -32,6 +34,7 @@ export default async function RegionalComplexDirectory({searchParams}: {searchPa
     <h1 className="mt-7 text-3xl font-bold">{byAmount ? "산정 금액순" : "전체 단지"}</h1>
     <p className="mt-2 text-muted">{data.label}에서 찾을 수 있는 {number.format(data.scopedCount)}곳 · 공표 순위에 없는 단지도 함께 보여드려요.</p>
     {filters.universe === INTEGRATED_DIRECTORY_SCOPE && <a href="/regions/jeonnam-gwangju?view=map" className="ko-text-link inline-flex min-h-11 items-center">지도 보기</a>}
+    {!filters.asOf && <p className="mt-2 text-sm text-muted">{current ? `전국 공표 단지는 ${current.date} 공표 금액을 표시합니다. 다른 단지는 행에 적힌 날짜의 참고 자료를 사용합니다.` : "현재 전국 공표 금액을 불러올 수 없어 행에 적힌 날짜의 보존 자료를 표시합니다."}</p>}
     <form action="/regions/complexes" className="mt-5 flex flex-wrap items-end gap-2">
       <div><label className="font-semibold" htmlFor="directory-region">권역</label><select id="directory-region" className={field} name="universe" defaultValue={filters.universe}>
         

@@ -1,10 +1,8 @@
 import { regionChoices } from "../../lib/koaptix/regionChoices";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Suspense } from "react";
 import { HomeV2Search } from "../../components/home/v2/HomeV2Search";
 import { PlayMatchup } from "../../components/home/PlayMatchup";
-import { SearchProgress } from "../../components/home/SearchProgress";
 import { ThemeToggle } from "../../components/home/ThemeToggle";
 import FormulaExplainer from "../../components/home/FormulaExplainer";
 import { formatKrwCompact } from "../../lib/formatters";
@@ -103,7 +101,8 @@ async function PlayRankingPreview() {
   );
 }
 
-export default function PlayPage() {
+export default async function PlayPage() {
+  const preview = await PlayRankingPreview();
   const regions = regionChoices(getRankingUniverseRegistry().filter((region) =>
     region.scope === "MACRO" && region.code !== "KOREA_ALL",
   ));
@@ -139,9 +138,7 @@ export default function PlayPage() {
             </div>
             <Link className={styles.textLink} href="/ranking?universe=KOREA_ALL">전체 랭킹 보기 <span aria-hidden="true">↗</span></Link>
           </div>
-          <Suspense fallback={<div className={styles.previewLoading}><SearchProgress label="전국 상위 단지를 불러오고 있어요" /></div>}>
-            <PlayRankingPreview />
-          </Suspense>
+          {preview}
           <p className={styles.scopeNote}>공개 대상 단지 안에서의 순위입니다. 전국 모든 아파트가 포함된 것은 아니며, 집 한 채의 가격이나 거주자의 자산 순위가 아닙니다.</p>
         </section>
 

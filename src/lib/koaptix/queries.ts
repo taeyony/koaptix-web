@@ -75,7 +75,7 @@ export type ExactWeeklyMarketCapComparison = {
   market_cap_delta_pct_7d: number;
 };
 
-function createServerSupabase() {
+export function createServerSupabase() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 

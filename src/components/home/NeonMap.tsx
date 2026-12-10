@@ -2096,7 +2096,7 @@ export function NeonMap({ items, toolbar }: { items: RankingItem[]; toolbar?: Re
       </div>
 
       <div className="ko-neon-legend" data-testid="neon-map-legend">
-        <p className="font-semibold">{displayMapDelivery.snapshotDate ?? "조회 중"} · 지도 표본 {displayMapDelivery.sourceRowsUsed ?? 0}개 단지<span className="hidden sm:inline"> · {nationalView ? "시도별 보기 · 원을 누르면 확대" : "화면 안 시군구별 보기"}</span></p>
+        <p className="font-semibold">{displayMapDelivery.snapshotDate && displayMapDelivery.sourceRowsUsed != null ? `${displayMapDelivery.snapshotDate} · 지도 표본 ${displayMapDelivery.sourceRowsUsed}개 단지` : "지도 데이터를 불러오는 중"}<span className="hidden sm:inline"> · {nationalView ? "시도별 보기 · 원을 누르면 확대" : "화면 안 시군구별 보기"}</span></p>
         <details><summary className="cursor-pointer underline underline-offset-4">지도 읽는 법 · 위치 {baseMapData.length}/{mapItems.length}</summary>
         <p>{sampledAggregationLabel}의 합계예요. 지역 전체 시총이나 실제 자금 이동이 아닙니다.</p>
         <p>원의 크기는 공개 단지의 시총 합계예요.{currentRankingWeek(displayMapDelivery.snapshotDate) && " 색은 검증된 7일 시총 변화를 나타내요."}</p>
