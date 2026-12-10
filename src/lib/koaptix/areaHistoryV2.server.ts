@@ -1,6 +1,7 @@
 import "server-only";
 import { gunzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
+import { addMonthlyReview } from "./areaHistoryReview";
 import stockPolicy from "./data/area-history-policy.json";
 import weeklyData from "./data/area-history-weekly.json";
 import edition from "./data/area-history-v2.json";
@@ -11,7 +12,7 @@ type Edition = {generation:string; source:string; dates:string[]; series:Record<
 type Weekly = {date:string; generation:string; parent:string; source:string; prices:Record<string,number>; stock:Record<string,string>; limited:string[]};
 const weekly: readonly Weekly[] = weeklyData;
 let cache: Edition | undefined;
-export function areaHistory(id: string, anchor?: PublicChartAnchor, policy: "strict"|"retro" = stockPolicy.default === "retro" ? "retro" : "strict") {
+function originalAreaHistory(id: string, anchor?: PublicChartAnchor, policy: "strict"|"retro" = stockPolicy.default === "retro" ? "retro" : "strict") {
   if (!anchor) return null;
   if (!cache) {
     const raw = gunzipSync(Buffer.from(edition.gzip, "base64"));
@@ -43,3 +44,8 @@ export function areaHistory(id: string, anchor?: PublicChartAnchor, policy: "str
     policy, estimatedRent:estimatedRent || rounds.some(w=>w.limited.includes(id)), sourceSha256:rounds.at(-1)?.source ?? cache.source, generationId:anchor.generationId,publicationEventId:anchor.publicationEventId};
 }
 
+
+export function areaHistory(id: string, anchor?: PublicChartAnchor, policy: "strict"|"retro" = stockPolicy.default === "retro" ? "retro" : "strict") {
+  const series = originalAreaHistory(id, anchor, policy);
+  return series && addMonthlyReview(id, series);
+}
