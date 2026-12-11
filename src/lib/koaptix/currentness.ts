@@ -403,3 +403,28 @@ export function getKoaptixCurrentnessHeaders() {
 }
 
 export const getKoaptixDeploymentHeaders = getKoaptixCurrentnessHeaders;
+
+import type { DbLatestRankBoardWeeklyRow as Row } from "./types";
+type Stamp = Pick<Row, "snapshot_date" | "publication_version" | "publication_event_id" | "generation_id">;
+export function pickDetailPublication(id: string, rows: Row[], national: Stamp) {
+  const same = rows.filter(row => row.publication_event_id === national.publication_event_id &&
+    row.generation_id === national.generation_id && Number(row.publication_version) === Number(national.publication_version) &&
+    row.snapshot_date === national.snapshot_date);
+  const codes = new Set<string>();
+  for (const row of same) {
+    requireUniformUniverseServicePublication([row], row.universe_code);
+    if (String(row.complex_id) !== id || !row.apt_name_ko?.trim() || !Number.isSafeInteger(Number(row.rank_all)) ||
+        Number(row.rank_all) < 1 || !Number.isSafeInteger(Number(row.market_cap_krw)) || Number(row.market_cap_krw) <= 0 ||
+        codes.has(row.universe_code)) throw new Error("Invalid public detail identity");
+    codes.add(row.universe_code);
+  }
+  const country = same.find(row => row.universe_code === "KOREA_ALL");
+  if (country && Number(country.rank_all) <= 1000) return country;
+  const province = same.find(row => row.universe_code !== "KOREA_ALL" && /^[A-Z]+_ALL$/.test(row.universe_code));
+  const district = same.find(row => /^SGG_\d{5}$/.test(row.universe_code));
+  const chosen = province && Number(province.rank_all) <= 1000 ? province : district ?? province;
+  if (country && chosen && (Number(chosen.market_cap_krw) !== Number(country.market_cap_krw) ||
+      Number(chosen.household_count) !== Number(country.household_count))) throw new Error("Inconsistent regional valuation");
+  if (!chosen && rows.length && (!country || rows.length > 1)) throw new Error("Regional publication unavailable");
+  return chosen ?? country ?? null;
+}

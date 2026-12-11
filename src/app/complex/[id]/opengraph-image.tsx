@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
-import { getLatestRankBoard } from "../../../lib/koaptix/queries";
+import { getPublicPageComplex } from "../../../lib/koaptix/publicPageData";
+import { detailRankLabel } from "../../../lib/koaptix/detailPublication";
 import { formatKrwCompact } from "../../../lib/formatters";
 
 export const size = { width: 1200, height: 630 };
@@ -10,16 +11,11 @@ type RouteParams = Promise<{ id: string }> | { id: string };
 
 export default async function OpenGraphImage({ params }: { params: RouteParams }) {
   const { id } = await params;
-  let row: Awaited<ReturnType<typeof getLatestRankBoard>>[number] | null = null;
-  try {
-    [row] = await getLatestRankBoard("KOREA_ALL", 1, { complexId: id });
-  } catch {
-    // No legacy detail, unverified candidate, zero or invented rank fallback.
-  }
+  const row = await getPublicPageComplex(id, "KOREA_ALL");
   const title = row?.apt_name_ko ?? "우리 아파트, 전국에서 몇 등일까?";
   const location = row ? [row.sigungu_name, row.legal_dong_name].filter(Boolean).join(" ") : "공개된 아파트의 추정 시가총액과 순위를 확인해 보세요.";
   const metrics = row ? [
-    { label: "전국 공개 순위", value: Number(row.rank_all).toLocaleString("ko-KR") + "위" },
+    { label: row.universe_code === "KOREA_ALL" ? "전국 공개 순위" : "전국 1,000위 밖 · " + detailRankLabel(row), value: Number(row.rank_all).toLocaleString("ko-KR") + "위" },
     { label: "단지 전체 추정 시가총액", value: formatKrwCompact(row.market_cap_krw) },
   ] : [];
 

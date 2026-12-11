@@ -1431,7 +1431,7 @@ export function RankingBoardClient({
   const selectedDetailDate = selectedItem?.snapshotDate ??
     (boardDeliveryMeta.renderedUniverseCode === boardUniverseCode ? boardDeliveryMeta.latestBoardDate : null);
   const selectedDetail = complexDetail?.complexId === selectedComplexId &&
-    complexDetail.publication.universe_code === boardUniverseCode &&
+    (complexDetail.publication.universe_code === boardUniverseCode || (boardUniverseCode === "KOREA_ALL" && complexDetail.outsideNationalTop === true && !selectedItem)) &&
     (!selectedDetailDate || complexDetail.publication.snapshot_date === selectedDetailDate) ? complexDetail : null;
 
   useEffect(() => {
@@ -1455,13 +1455,13 @@ export function RankingBoardClient({
         if (cancelled) return;
         if (!response.ok || !payload.data) {
           setComplexDetailError(response.status === 404
-            ? "선택한 지역의 공개 랭킹에서 이 단지의 기본정보 연결을 확인하지 못했어요."
+            ? "이번 공표 목록에 이 단지가 없어요."
             : response.status === 409 ? "공개 기준일이 바뀌었어요. 랭킹을 새로고침해 주세요."
             : "기본정보를 불러오지 못했어요. 잠시 후 다시 열어 주세요.");
           return;
         }
         const detail = payload.data;
-        if (detail.complexId !== selectedComplexId || detail.publication?.universe_code !== boardUniverseCode ||
+        if (detail.complexId !== selectedComplexId || (detail.publication?.universe_code !== boardUniverseCode && !(boardUniverseCode === "KOREA_ALL" && detail.outsideNationalTop)) ||
             (selectedDetailDate && detail.publication.snapshot_date !== selectedDetailDate)) {
           setComplexDetailError("선택한 지역·기준일의 정보와 일치하지 않아 기본정보를 표시하지 않았어요.");
           return;

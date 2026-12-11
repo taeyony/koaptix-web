@@ -1,3 +1,4 @@
+import { pickDetailPublication } from "./currentness";
 import { verifiedPropertyProfile, withVerifiedPropertyProfile } from "./verifiedPropertyProfile";
 /**
  * Query layer for KOAPTIX home/ranking/detail.
@@ -574,9 +575,13 @@ export async function getLatestRankBoard(
   universeCode: KnownUniverseCode | string = DEFAULT_UNIVERSE_CODE,
   limit: number = HOME_TACTICAL_RANK_BOARD_LIMIT,
   selection?: { complexId: string },
-  options?: { timeoutMs?: number; allowReducedLimitFallback?: boolean },
+  options?: { timeoutMs?: number; allowReducedLimitFallback?: boolean; detailRegionalFallback?: boolean },
 ): Promise<DbLatestRankBoardWeeklyRow[]> {
   if (selection && !/^[1-9]\d*$/.test(selection.complexId)) throw new Error("Invalid public complex ID");
+  if (selection && options?.detailRegionalFallback && universeCode === DEFAULT_UNIVERSE_CODE) {
+    const row = await getDetailPublicationRow(selection.complexId, DEFAULT_UNIVERSE_CODE);
+    return row ? [row] : [];
+  }
   const supabase = createServerSupabase();
 
   const safeUniverseCode = resolveServiceUniverseCode(
@@ -679,6 +684,24 @@ export async function getLatestRankBoard(
   );
 }
 
+export async function getDetailPublicationRow(id: string, code: string) {
+  if (code !== DEFAULT_UNIVERSE_CODE) {
+    const [row] = await getLatestRankBoard(code, 1, {complexId:id}, {timeoutMs:4000});
+    return row ?? null;
+  }
+  const query = createServerSupabase().from(PUBLISHED_UNIVERSE_SERVICE_VIEW).select("*")
+    .eq("surface_code","UNIVERSE_SERVICE").eq("complex_id",normalizeComplexId(id)).limit(64);
+  const {data,error} = await withLocalQueryTimeout(query, 4000, "DETAIL_PUBLICATION_TIMEOUT");
+  if (error || !data || data.length >= 64) throw new Error("Incomplete public detail lookup");
+  const rows = data as DbLatestRankBoardWeeklyRow[];
+  const country = rows.filter(row => row.universe_code === DEFAULT_UNIVERSE_CODE);
+  const national = country.length ? requireUniformUniverseServicePublication(country,DEFAULT_UNIVERSE_CODE)
+    : await withLocalQueryTimeout(getHomeRankDate(DEFAULT_UNIVERSE_CODE), 2000, "DETAIL_POINTER_TIMEOUT");
+  if (!national) throw new Error("National publication unavailable");
+  const row = pickDetailPublication(id,rows,national);
+  return row ? {...withVerifiedPropertyProfile(row), detailRegionalFallback: row.universe_code !== DEFAULT_UNIVERSE_CODE || Number(row.rank_all) > 1000} : null;
+}
+
 export async function getComplexDetailById(
   complexId: string | number,
   universeCode: string = DEFAULT_UNIVERSE_CODE,
@@ -686,20 +709,21 @@ export async function getComplexDetailById(
 ): Promise<DbComplexDetailSheetWeeklyRow | null> {
   const scope = resolveUniverseRequest(universeCode, { capability: "ranking" });
   if (scope.universeUnavailable || !/^[1-9]\d*$/.test(String(complexId))) return null;
-  const [published] = await getLatestRankBoard(scope.requestedUniverseCode, 1, { complexId: String(complexId) }, { timeoutMs: 4000 });
+  const [published] = await getLatestRankBoard(scope.requestedUniverseCode, 1, { complexId: String(complexId) }, { timeoutMs: 4000, detailRegionalFallback: true });
   if (!published) return null;
   if (snapshotDate && published.snapshot_date !== snapshotDate) throw new Error("DETAIL_PUBLICATION_CHANGED");
 
   const supabase = createServerSupabase();
-  const [{ data, error }, regionFallback] = await Promise.all([
+  const [basic, regionFallback] = await Promise.all([
     withLocalQueryTimeout(supabase.from("apt_complex")
       .select("complex_id,household_count,total_household_count,build_year,legal_dong_name,address_jibun,updated_at")
       .eq("complex_id", normalizeComplexId(complexId))
-      .maybeSingle(), 4000, "COMPLEX_BASIC_LOOKUP_TIMEOUT"),
-    fetchRegionFallbackByComplexId(supabase, complexId),
+      .maybeSingle(), 1500, "COMPLEX_BASIC_LOOKUP_TIMEOUT").catch(() => null),
+    withLocalQueryTimeout(fetchRegionFallbackByComplexId(supabase, complexId), 1500, "DETAIL_LOCATION_TIMEOUT").catch(() => null),
   ]);
 
-  if (error) throw new Error("COMPLEX_BASIC_LOOKUP_FAILED");
+  if (basic?.error) throw new Error("COMPLEX_BASIC_LOOKUP_FAILED");
+  const data = basic?.data;
   const liveRow = assemblePublicComplexDetail(published, (data ?? null) as ComplexBasicRow | null);
 
   const resolvedSigungu = liveRow.sigungu_name ?? regionFallback?.sigungu_name ?? null;

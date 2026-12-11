@@ -430,7 +430,7 @@ export function HomeV2LiveBoard({ universeCode, universeLabel, universeUnavailab
                 className="flex items-center justify-between gap-4 py-4"
               >
                 <div className="min-w-0">
-                  {item ? <Link href={detailHref(item)} className="block truncate text-sm font-semibold text-ink hover:text-accent">{item.name}</Link> : <p className="truncate text-sm font-semibold text-ink">{detail?.name || `저장한 단지 ${id}`}</p>}
+                  {item ? <Link href={detailHref(item)} className="block truncate text-sm font-semibold text-ink hover:text-accent">{item.name}</Link> : <Link href={`/complex/${id}`} className="block truncate text-sm font-semibold text-ink hover:text-accent">{detail?.name || `저장한 단지 ${id}`}</Link>}
                   <p className="mt-1 truncate text-caption text-muted">
                     {item ? locationLabel(item) : detail?.locationLabel || "지역 확인 중"}
                   </p>

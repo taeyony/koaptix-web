@@ -1,3 +1,4 @@
+import { detailRankLabel } from "../../../lib/koaptix/detailPublication";
 import { previousFrequency, TradeFrequencyCard } from "../../../components/TradeFrequencyCard";
 import { ComplexFactsSummary } from "../../../components/ComplexFactsSummary";
 import type { Metadata } from "next";
@@ -63,11 +64,11 @@ export default async function ComplexSharePage({
   const households = Number(row?.household_count);
   const phase = row && getPhaseHouseholdDisplay(resolvedParams.id, row.apt_name_ko, {
     snapshotDate: row.snapshot_date, households: row.household_count == null ? null : households,
-    marketCap: Number(row.market_cap_krw), universeCode: code, publication: row,
+    marketCap: Number(row.market_cap_krw), universeCode: row.universe_code, publication: row,
   });
   const displayedHouseholds = phase?.current ?? households;
   const referenceWeek = row && getWeeklyReferenceChange({
-    ...row, complexId: resolvedParams.id, snapshotDate: row.snapshot_date, universeCode: code,
+    ...row, complexId: resolvedParams.id, snapshotDate: row.snapshot_date, universeCode: row.universe_code,
     marketCapKrw: Number(row.market_cap_krw), market_cap_krw: Number(row.market_cap_krw),
     household_count: row.household_count == null ? null : households,
   });
@@ -80,7 +81,7 @@ export default async function ComplexSharePage({
         {row ? <>
           <p className="mt-4 text-body text-muted">{[row.sigungu_name, row.legal_dong_name].filter(Boolean).join(" ")} · 순위·시총 기준일 <time dateTime={row.snapshot_date}>{row.snapshot_date}</time> · 공표일 <time dateTime={row.published_at}>{new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Seoul"}).format(new Date(row.published_at))}</time></p>
           <dl className="mt-8 grid gap-4 sm:grid-cols-3">
-            {[{ label: publicRankScopeLabel(row.universe_code), value: `${Number(row.rank_all).toLocaleString("ko-KR")}위`, date: row.snapshot_date },
+            {[...(code === "KOREA_ALL" && row.universe_code !== code ? [{label:"전국 순위",value:"전국 1,000위 밖",date:row.snapshot_date}] : []), { label: detailRankLabel(row), value: `${Number(row.rank_all).toLocaleString("ko-KR")}위`, date: row.snapshot_date },
               { label: phase?.publishedScope ? "순위 기준일 추정 시가총액" : "단지 전체 추정 시가총액", value: formatKrwCompact(row.market_cap_krw),
                 note: phase?.publishedScope ? `당시 시총 계산 세대수 · ${phase.publishedScope}` : undefined },
               { label: phase ? "현재 확인한 단지 세대수" : "세대수",
@@ -90,7 +91,7 @@ export default async function ComplexSharePage({
                   {metric.note && <dd className="mt-2 text-caption text-muted">{metric.note}</dd>}</div>)}
           </dl>
           {referenceWeek && <div className="mt-4"><WeeklyReferenceChange week={referenceWeek} /></div>}
-          <MyHomeActions complexId={resolvedParams.id} name={row.apt_name_ko ?? "내 아파트"} locationLabel={[row.sigungu_name, row.legal_dong_name].filter(Boolean).join(" ")} universeCode={code} publication={row} />
+          <MyHomeActions complexId={resolvedParams.id} name={row.apt_name_ko ?? "내 아파트"} locationLabel={[row.sigungu_name, row.legal_dong_name].filter(Boolean).join(" ")} universeCode={row.universe_code} publication={row} />
           {comparisonHref ? <Link href={comparisonHref} prefetch={false} className="mt-5 inline-flex min-h-12 items-center rounded-xl border border-[var(--ko-border)] bg-[var(--ko-accent-soft)] px-5 font-semibold text-accent">이 단지와 비교하기</Link>
             : <p className="mt-5 text-caption text-muted">공개 순위·지역·기준일이 확인된 단지만 비교할 수 있어요.</p>}
           <p className="mt-6 max-w-copy text-body leading-copy text-muted">실제 거래와 면적별 세대수를 바탕으로 계산한 단지 전체의 추정 가치예요. 집 한 채의 가격이나 실제 자금 유입액을 뜻하지 않습니다.</p>

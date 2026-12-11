@@ -1,3 +1,5 @@
+import { detailRankLabel } from "../../../../lib/koaptix/detailPublication";
+import { formatKrwCompact } from "../../../../lib/formatters";
 import { previousFrequency, TradeFrequencyCard } from "../../../../components/TradeFrequencyCard";
 import { ComplexFactsSummary } from "../../../../components/ComplexFactsSummary";
 import Link from "next/link";
@@ -31,10 +33,10 @@ type Props = {
 
 export async function generateMetadata({params}: Props): Promise<Metadata> {
   const {id} = await params;
-  const facts = await readFacts(id);
-  if (!facts) notFound();
-  const title = `${facts.name} 매매 실거래 · ${facts.location} | KOAPTIX`;
-  const description = `${facts.location} · 공개 신고자료에서 확인한 매매 ${numbers.format(facts.sales.length)}건의 계약일, 전용면적, 층, 거래금액을 확인하세요.`;
+  const [facts, result] = await Promise.all([readFacts(id),getPublicPageComplexResult(id,"KOREA_ALL")]);
+  if (!facts && !result.row) notFound();
+  const title = `${result.row?.apt_name_ko ?? facts?.name} 매매 실거래 · ${result.row?.sigungu_name ?? facts?.location} | KOAPTIX`;
+  const description = `${result.row ? `${detailRankLabel(result.row)} ${result.row.rank_all}위 · ${formatKrwCompact(result.row.market_cap_krw)} · ${result.row.snapshot_date}` : facts?.location} · 공개 신고자료에서 확인한 매매 ${numbers.format(facts?.sales.length ?? 0)}건의 계약일, 전용면적, 층, 거래금액을 확인하세요.`;
   const url = `/complex/${id}/facts`;
   return {title, description, alternates: {canonical: url}, openGraph: {title, description, url, siteName: "KOAPTIX", locale: "ko_KR", type: "website"}};
 }
@@ -42,10 +44,13 @@ export async function generateMetadata({params}: Props): Promise<Metadata> {
 export default async function ComplexFactsPage({params, searchParams}: Props) {
   const {id} = await params;
   const [facts, publicResult] = await Promise.all([readFacts(id), getPublicPageComplexResult(id, "KOREA_ALL")]);
-  if (!facts) notFound();
-  const {name, location, households, sales, archived} = facts;
+  const published = publicResult.row;
+  if (!facts && published) return <main className="mx-auto max-w-3xl p-6"><h1>{published.apt_name_ko}</h1><p>{published.universe_code !== "KOREA_ALL" && "전국 1,000위 밖 · "}{detailRankLabel(published)} {published.rank_all}위 · {formatKrwCompact(published.market_cap_krw)} · {Number(published.household_count).toLocaleString("ko-KR")}세대 · {published.snapshot_date}</p><Link href={`/complex/${id}`}>단지 상세 정보 보기</Link></main>;
+  if (!facts) { if (publicResult.status === "unavailable") return <main>지금은 공표 정보를 불러오기 어려워요.</main>; notFound(); }
+  const {name, location, sales, archived} = facts;
+  const households = published?.household_count == null ? facts.households : Number(published.household_count);
   const register = facts.valuation?.apartmentRegister;
-  const ranking = getFactsRankForPublication(id, publicResult);
+  const ranking = published && published.universe_code !== "KOREA_ALL" ? undefined : getFactsRankForPublication(id, publicResult);
   const query = await searchParams;
   const {page: requested, area: requestedArea, homeVisit: requestedVisit} = query;
   const homeVisit = typeof requestedVisit === "string" && validHomeSearchVisitToken(requestedVisit) ? requestedVisit : undefined;
@@ -73,19 +78,21 @@ export default async function ComplexFactsPage({params, searchParams}: Props) {
         <p className="text-sm font-semibold text-accent">단지 상세</p>
         <h1 className="mt-2 text-3xl font-bold">{name}</h1>
         <p className="mt-2 text-muted" data-testid="facts-location">{location}</p>
-        <ComplexFactsSummary ranking={ranking} households={households} absent={publicResult.status === "not_found" && !facts.valuation?.published} />
+        {published && <p>{published.universe_code !== "KOREA_ALL" && "전국 1,000위 밖 · "}{detailRankLabel(published)} {published.rank_all}위 · {formatKrwCompact(published.market_cap_krw)} · {published.snapshot_date}</p>}
+        {publicResult.status === "unavailable" && <p role="status">공표 정보를 불러오지 못했어요. 잠시 후 다시 확인해 주세요.</p>}
+        {!published && <ComplexFactsSummary ranking={ranking} households={households} absent={publicResult.status === "not_found" && !facts.valuation?.published} />}
         {ranking && publicResult.status !== "ready" && <p className="mt-2 text-sm text-muted">
           {publicResult.status === "not_found" ? "현재 전국 상위 1,000위에서 찾을 수 없어요." : "현재 전국 순위를 불러오지 못했어요."} 아래 순위는 {ranking.snapshotDate}의 공표 기록이에요.
         </p>}
-        {!ranking && !facts.valuation?.published && <UnrankedReason id={id} facts={facts} />}
+        {publicResult.status === "not_found" && !ranking && !facts.valuation?.published && <UnrankedReason id={id} facts={facts} />}
         {publicResult.status === "not_found" && !ranking && !facts.valuation?.published && <HouseholdCorrectionNote id={id} />}
         <PeriodAreaChart key={"v2-"+id} complexId={id} />
         {canRequestMonthlyReference(id) && <ScopedMonthlyReferenceChart key={id} complexId={id} />}
         <LatestVerifiedSale complexId={id} sale={latest} historyHref={sales.length ? "#sales-heading" : null} />
         <AreaPriceComparison id={id} name={name} path={`/complex/${id}/facts`} query={query} salesArea={area} />
         <TradeFrequencyCard id={id} pointer={publicResult.row} archived={previousFrequency(facts.valuation?.groups, households, ranking?.sourceCutoff)} />
-        <FactsValuationCard id={id} households={households} evidence={facts.valuation} ranking={ranking} />
-        {!ranking && !facts.valuation?.published && <PublishedAmountComparison id={id} facts={facts} />}
+        {(!published || ranking) && <FactsValuationCard id={id} households={households} evidence={facts.valuation} ranking={ranking} />}
+        {!published && !ranking && !facts.valuation?.published && <PublishedAmountComparison id={id} facts={facts} />}
         <dl className="my-7 rounded-2xl border border-[var(--ko-border)] bg-surface p-5">
           <dt className="text-sm text-muted">{register ? "아파트 세대수" : facts.householdBasis ? "현재 확인한 단지 세대수" : "세대수"}</dt>
           <dd className="mt-1 text-2xl font-bold" data-testid="facts-households">{households === null ? "확인 중" : numbers.format(households) + "세대"}</dd>

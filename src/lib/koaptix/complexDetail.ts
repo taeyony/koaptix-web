@@ -42,7 +42,7 @@ export function assemblePublicComplexDetail(
 ): DbComplexDetailSheetWeeklyRow {
   const publication = requireUniformUniverseServicePublication([published]);
   if (!/^[1-9]\d*$/.test(String(published.complex_id)) ||
-      !published.apt_name_ko?.trim() || !positiveInteger(published.rank_all) || Number(published.rank_all) > 1000 ||
+      !published.apt_name_ko?.trim() || !positiveInteger(published.rank_all) || (Number(published.rank_all) > 1000 && !("detailRegionalFallback" in published && published.detailRegionalFallback === true)) ||
       !positiveInteger(published.market_cap_krw)) throw new Error("Invalid public detail row");
   if (basic && String(basic.complex_id) !== String(published.complex_id)) throw new Error("Basic detail ID mismatch");
 

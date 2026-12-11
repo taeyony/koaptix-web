@@ -8,7 +8,7 @@ export async function GET(request: Request) {
   if (!id || !/^[1-9]\d{0,9}$/.test(id)) return Response.json({error: "단지 번호를 확인해 주세요."}, {status: 400});
   const result = await getPublicPageComplexResult(id, params.get("universe") || "KOREA_ALL");
   const facts = getLocalComplexFacts(id);
-  const rank = getFactsRankForPublication(id, result);
+  const rank = result.row && result.row.universe_code !== "KOREA_ALL" ? undefined : getFactsRankForPublication(id, result);
   const archived = previousFrequency(facts?.valuation?.groups, facts?.households, rank?.sourceCutoff);
   const frequency = await frequencyForSite({id, archived, pointer: result.row});
   return Response.json({id, name: facts?.name, frequency}, {headers: {"Cache-Control": "no-store"}});

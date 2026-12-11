@@ -38,9 +38,10 @@ export const getPublicPageComplexResult = cache(async (id: string, code: string)
   if (scope.universeUnavailable) return { status: "unsupported", row: null };
   if (!/^[1-9]\d*$/.test(id)) return { status: "not_found", row: null };
   try {
-    const [row] = await getLatestRankBoard(scope.requestedUniverseCode, 1, { complexId: id }, { timeoutMs: 4000 });
+    const [row] = await getLatestRankBoard(scope.requestedUniverseCode, 1, { complexId: id }, { timeoutMs: 4000, detailRegionalFallback: true });
     if (!row) return { status: "not_found", row: null };
-    if (!isPublicPageRow(row) || String(row.complex_id) !== id || row.universe_code !== scope.requestedUniverseCode) {
+    const regional = code === "KOREA_ALL" && "detailRegionalFallback" in row && row.detailRegionalFallback === true;
+    if (String(row.complex_id) !== id || (!regional && (!isPublicPageRow(row) || row.universe_code !== scope.requestedUniverseCode))) {
       return { status: "unavailable", row: null };
     }
     return { status: "ready", row };

@@ -1,4 +1,5 @@
 "use client";
+import { detailRankLabel } from "../../lib/koaptix/detailPublication";
 import { PriceOrigin } from "./PriceOrigin";
 import { useReleaseState } from "../../hooks/useReleaseState";
 import { formatMarketCapKrw } from "../../lib/formatters";
@@ -240,7 +241,7 @@ function OpenComplexDetailSheet({
   const regionalSnapshot = item?.snapshotDate ?? detail?.publication.snapshot_date;
   const olderRegionalEdition = !!rankUniverseCode && rankUniverseCode !== "KOREA_ALL" &&
     !!regionalSnapshot && regionalSnapshot < weeklyReferenceSnapshotDate;
-  const sheetFacts = useSheetFrequency(open ? activeComplexId : null, rankUniverseCode ?? "KOREA_ALL");
+  const sheetFacts = useSheetFrequency(open ? activeComplexId : null, detail?.outsideNationalTop ? "KOREA_ALL" : rankUniverseCode ?? "KOREA_ALL");
   const detailKey = "detail:" + (activeComplexId ?? "");
   const [chartPeriod, setChartPeriod] = useReleaseState<ComplexChartPeriod>(detailKey + ":period", "monthly",
     v => v === "weekly" || v === "monthly" || v === "yearly");
@@ -678,9 +679,10 @@ function OpenComplexDetailSheet({
               {!canCompare ? <p className="mt-2 text-caption text-muted">공개 순위·지역·기준일이 확인된 단지만 비교할 수 있어요.</p> : null}
             </div> : null}
 
+            {detail?.outsideNationalTop && <p className="my-2 text-sm text-muted">전국 1,000위 밖</p>}
             <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
               <Metric
-                label={publicRankScopeLabel(rankUniverseCode)}
+                label={detail?.outsideNationalTop ? detailRankLabel({universe_code:detail.publication.universe_code,sigungu_name:detail.locationLabel}) : publicRankScopeLabel(rankUniverseCode)}
                 value={rank != null ? `#${formatPlainNumber(rank)}` : "-"}
                 date={snapshotDate}
               />

@@ -122,7 +122,7 @@ export function HomeV2MyHome({ nationalBoard, nationalStatus, selectedBoard, onR
       </div>)}</div>
     </div> : null}
     <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-control">
-      {current ? <Link href={detailHref(current)} onClick={acknowledge} className="ko-text-link inline-flex min-h-11 items-center font-semibold text-accent">시총 추이·상세 보기 ↗</Link> : null}
+      {primaryComplexId ? <Link href={current ? detailHref(current) : `/complex/${primaryComplexId}`} onClick={acknowledge} className="ko-text-link inline-flex min-h-11 items-center font-semibold text-accent">시총 추이·상세 보기 ↗</Link> : null}
       <a href="#watchlist" className="ko-text-link inline-flex min-h-11 items-center text-accent">다른 관심 단지로 변경 ↓</a>
       <button type="button" className="min-h-11 text-muted underline underline-offset-4" onClick={clearPrimaryBookmark}>내 아파트 지정 해제</button>
       {regionalError ? <button type="button" className="ko-text-link min-h-11 text-accent" onClick={() => setRetry(value => value + 1)}>지역 순위 다시 확인</button> : null}

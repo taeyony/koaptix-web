@@ -22,13 +22,13 @@ export async function GET(request: Request) {
 
     if (!row) {
       return Response.json(
-        { error: "선택한 지역의 공개 랭킹에서 이 단지를 확인하지 못했어요.", code: "PUBLIC_DETAIL_NOT_FOUND" },
+        { error: "이번 공표 목록에 이 단지가 없어요.", code: "PUBLIC_DETAIL_NOT_FOUND" },
         { status: 404 }
       );
     }
 
     return Response.json(
-      { data: mapComplexDetailRow(row) },
+      { data: {...mapComplexDetailRow(row), outsideNationalTop: scope.requestedUniverseCode === "KOREA_ALL" && (row.publication.universe_code !== "KOREA_ALL" || Number(row.rank_all) > 1000)} },
       { status: 200, headers: { "Cache-Control": "no-store" } }
     );
   } catch (error) {

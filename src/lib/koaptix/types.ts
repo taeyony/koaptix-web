@@ -265,6 +265,7 @@ export type RankingItem = import("./priceProvenance").PriceProvenance & {
 export type PublishedRankingItem = RankingItem &
   KoaptixUniverseServicePublicationIdentity;
 export type ComplexDetail = import("./priceProvenance").PriceProvenance & {
+  outsideNationalTop?: boolean;
   publication: ComplexDetailPublication;
   complexId: string;
   name: string;
