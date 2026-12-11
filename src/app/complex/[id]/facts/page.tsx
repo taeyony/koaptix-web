@@ -1,3 +1,4 @@
+import { previousFrequency, TradeFrequencyCard } from "../../../../components/TradeFrequencyCard";
 import { ComplexFactsSummary } from "../../../../components/ComplexFactsSummary";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -82,6 +83,7 @@ export default async function ComplexFactsPage({params, searchParams}: Props) {
         {canRequestMonthlyReference(id) && <ScopedMonthlyReferenceChart key={id} complexId={id} />}
         <LatestVerifiedSale complexId={id} sale={latest} historyHref={sales.length ? "#sales-heading" : null} />
         <AreaPriceComparison id={id} name={name} path={`/complex/${id}/facts`} query={query} salesArea={area} />
+        <TradeFrequencyCard id={id} pointer={publicResult.row} archived={previousFrequency(facts.valuation?.groups, households, ranking?.sourceCutoff)} />
         <FactsValuationCard id={id} households={households} evidence={facts.valuation} ranking={ranking} />
         {!ranking && !facts.valuation?.published && <PublishedAmountComparison id={id} facts={facts} />}
         <dl className="my-7 rounded-2xl border border-[var(--ko-border)] bg-surface p-5">

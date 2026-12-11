@@ -55,16 +55,7 @@ export function FactsValuationCard({id, evidence, households, ranking}: {
       : evidence.needs === "roster"
         ? "면적별 세대수를 확인 중입니다. 면적별 대표가격에 적용할 세대수가 확인되면 시총을 계산할 수 있습니다."
         : "거래된 면적과 단지의 세대수 구성을 대조 중입니다. 확인이 끝나면 시총을 계산할 수 있습니다."}</p>}
-    {consistent && <details className="mt-3 text-sm">
-      <summary className="w-fit cursor-pointer py-2 font-semibold text-accent">면적별 세대수와 거래 건수</summary>
-      {evidence?.partial && <p className="my-2 text-muted">실거래 기반 소계 {formatKrw(evidence.partial.amountKrw)}{evidence.partial.modeled && <> · 추정분 {formatKrw(evidence.partial.modeled.amountKrw)} · 합계 {formatKrw(evidence.partial.amountKrw + evidence.partial.modeled.amountKrw)}</>}</p>}
-      <table className="mt-1 w-full border-collapse text-left tabular-nums" aria-label="최근 12개월 면적군별 거래 근거">
-        <thead className="border-y border-[var(--ko-border)] text-muted"><tr><th scope="col" className="py-2">전용면적군</th><th scope="col" className="text-right">세대수</th><th scope="col" className="text-right">확인 매매</th></tr></thead>
-        <tbody>{groups.map(([label, homes, count]) => <tr key={label} className="border-b border-[var(--ko-border)]">
-          <th scope="row" className="py-2 font-normal">{label}</th><td className="text-right">{number.format(homes)}세대</td><td className="text-right">{number.format(count)}건</td>
-        </tr>)}</tbody>
-      </table>
-    </details>}
+    {consistent && evidence?.partial && <p className="my-2 text-sm text-muted">실거래 기반 소계 {formatKrw(evidence.partial.amountKrw)}{evidence.partial.modeled && <> · 추정분 {formatKrw(evidence.partial.modeled.amountKrw)} · 합계 {formatKrw(evidence.partial.amountKrw + evidence.partial.modeled.amountKrw)}</>}</p>}
     {ranking ? <div className="mt-4 border-t border-[var(--ko-border)] pt-3">
       <h3 className="text-sm font-semibold">전국 순위 공표 기록</h3>
       <p className="mt-1 font-bold">전국 {number.format(ranking.rank)}위 · {formatKrwCompact(ranking.publishedKrw)}</p>

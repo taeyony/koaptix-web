@@ -1,3 +1,4 @@
+import { previousFrequency, TradeFrequencyCard } from "../../../components/TradeFrequencyCard";
 import { ComplexFactsSummary } from "../../../components/ComplexFactsSummary";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -103,6 +104,7 @@ export default async function ComplexSharePage({
         {!facts && code === "KOREA_ALL" && result.status === "not_found" && augustDirectoryReason(resolvedParams.id) && <p data-testid="unranked-reason" className="my-4 text-sm text-muted">2026-08-31 기준 · {augustDirectoryReason(resolvedParams.id)}</p>}
         {canExplainAbsence && <UnrankedReason id={resolvedParams.id} facts={facts} />}
         {code === "KOREA_ALL" && result.status === "not_found" && !savedRank && !facts?.valuation?.published && <HouseholdCorrectionNote id={resolvedParams.id} />}
+        {(row || facts) && <TradeFrequencyCard id={resolvedParams.id} pointer={row} archived={previousFrequency(facts?.valuation?.groups, facts?.households, savedRank?.sourceCutoff)} />}
         {(row || local) && <PeriodAreaChart key={"v2-"+resolvedParams.id} complexId={resolvedParams.id} />}
         {(row || local) && canRequestMonthlyReference(resolvedParams.id, code, !!row) &&
           <ScopedMonthlyReferenceChart key={resolvedParams.id} complexId={resolvedParams.id} />}
