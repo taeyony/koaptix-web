@@ -3,7 +3,7 @@
 import { formatMarketCapKrw } from "../../lib/formatters";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { buildComparisonSharePath, isComparisonDate } from "../../lib/koaptix/complexShare";
+import { buildComplexSharePath, buildComparisonSharePath, isComparisonDate } from "../../lib/koaptix/complexShare";
 import { resolveUniverseRequest, getUniverseLabel } from "../../lib/koaptix/universes";
 import { commonRankDelta } from "../../lib/koaptix/weeklyRankComparison";
 import { publicComplexName } from "../../lib/koaptix/rankingPresentation";
@@ -368,7 +368,7 @@ export default function ComparisonSheet({ open, items, publishedItems, onClose, 
                 return <article key={index} data-testid={`comparison-slot-${index}`} className="min-w-0 rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
                   <p className="text-caption text-slate-400">{index === 0 ? "첫 번째 단지" : "두 번째 단지"}</p>
                   {item ? <>
-                    <h3 className="mt-2 break-words text-base font-semibold text-slate-50">{getComplexName(item)}</h3>
+                    <h3 className="mt-2 break-words text-base font-semibold text-slate-50"><a className="ko-text-link" href={buildComplexSharePath(item.complexId, item.universeCode) ?? undefined}>{getComplexName(item)}</a></h3>
                     <p className="mt-2 text-sm text-slate-400">{getLocationText(item)}</p>
                     <p className="mt-2 text-control text-slate-300">{publicRankScopeLabel(item.universeCode)} {getRankText(item)}</p>
                     <p className="text-caption text-slate-400">{item.snapshotDate ? <time dateTime={item.snapshotDate}>{item.snapshotDate} 기준</time> : "기준일 확인 중"}</p>

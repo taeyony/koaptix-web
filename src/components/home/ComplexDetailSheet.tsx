@@ -31,6 +31,8 @@ import { publicComplexName } from "../../lib/koaptix/rankingPresentation";
 import { publicDetailMetrics } from "../../lib/koaptix/complexDetail";
 import { getPhaseHouseholdDisplay, phaseHouseholdSource } from "../../lib/koaptix/phaseHouseholdDisplay";
 import { MyHomeActions } from "./MyHomeActions";
+import { TradeFrequencyView } from "../TradeFrequencyView";
+import { useSheetFrequency } from "./useSheetFrequency";
 import { LatestVerifiedSaleClient } from "./LatestVerifiedSaleClient";
 import { getComparisonStartPath, publicRankScopeLabel } from "../../lib/koaptix/comparisonFacts";
 
@@ -233,11 +235,12 @@ function OpenComplexDetailSheet({
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [chartState, setChartState] = useState<ChartState | null>(null);
-  const activeComplexId = item?.complexId ?? detail?.complexId ?? fallbackComplexId ?? null;
+  const activeComplexId = fallbackComplexId ?? item?.complexId ?? detail?.complexId ?? null;
   const rankUniverseCode = item ? item.universeCode ?? item.universe_code : detail?.publication.universe_code;
   const regionalSnapshot = item?.snapshotDate ?? detail?.publication.snapshot_date;
   const olderRegionalEdition = !!rankUniverseCode && rankUniverseCode !== "KOREA_ALL" &&
     !!regionalSnapshot && regionalSnapshot < weeklyReferenceSnapshotDate;
+  const sheetFacts = useSheetFrequency(open ? activeComplexId : null, rankUniverseCode ?? "KOREA_ALL");
   const detailKey = "detail:" + (activeComplexId ?? "");
   const [chartPeriod, setChartPeriod] = useReleaseState<ComplexChartPeriod>(detailKey + ":period", "monthly",
     v => v === "weekly" || v === "monthly" || v === "yearly");
@@ -433,7 +436,7 @@ function OpenComplexDetailSheet({
   if (!isMounted || !open) return null;
 
   if (!item && !detail) {
-    if (!loading && !error) return null;
+    if (!activeComplexId) return null;
 
     const emptyContent = (
       <>
@@ -460,7 +463,7 @@ function OpenComplexDetailSheet({
                     단지 상세 정보
                   </p>
                   <h3 id="complex-detail-title" className="mt-1 truncate text-xl font-semibold tracking-heading sm:text-2xl">
-                    {error ? "상세 정보를 불러오지 못했어요" : "단지 정보를 불러오고 있어요"}
+                    {sheetFacts?.name || (error ? "상세 정보를 불러오지 못했어요" : "단지 정보를 불러오고 있어요")}
                   </h3>
                 </div>
 
@@ -476,7 +479,8 @@ function OpenComplexDetailSheet({
             </div>
 
             <div data-release-scroll={detailKey} className="min-h-0 overflow-y-auto px-4 pb-6 pt-4 sm:px-5">
-              {activeComplexId && <LatestVerifiedSaleClient complexId={activeComplexId} />}
+              <TradeFrequencyView record={sheetFacts?.frequency ?? null} />
+            {activeComplexId && <LatestVerifiedSaleClient complexId={activeComplexId} />}
               {error ? (
                 <div className="rounded-2xl border border-rose-400/20 bg-rose-400/10 px-4 py-4 text-sm text-rose-200">
                   {error}
@@ -710,6 +714,7 @@ function OpenComplexDetailSheet({
                 : null}
             </div>
 
+            <TradeFrequencyView record={sheetFacts?.frequency ?? null} />
             {activeComplexId && <LatestVerifiedSaleClient complexId={activeComplexId} />}
             {fresh && <p className="mt-3 text-caption text-muted">{usesCommonComparison && item ? `${commonRankTransition(item) ?? "공통 단지 비교 자료 없음"} · ${item.weeklyRankComparison?.previousSnapshotDate ?? "전주 확인 중"} → ${item.snapshotDate ?? "기준일 확인 중"}` : "공표 순위 차이는 포함 단지 구성 변경의 영향도 받아요. 공통 단지끼리 비교한 주간 순위와 다를 수 있어요."}</p>}
             {fresh && needsMarketCapReview({ marketCapDeltaPct7d: displayMarketCapDeltaPct7d }) ? <p className="mt-2 text-caption font-semibold text-muted">큰 시총 변동 · 거래 외에 세대수 등 계산 입력의 변화도 확인이 필요해요.</p> : null}

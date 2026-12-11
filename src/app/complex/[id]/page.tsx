@@ -113,7 +113,7 @@ export default async function ComplexSharePage({
           path={`/complex/${resolvedParams.id}`} query={query} />}
         {facts && !row ? <Link href={`/complex/${resolvedParams.id}/facts`} className="ko-text-link mt-6 inline-flex min-h-12 items-center">단지 상세·실거래 보기 ↗</Link>
           : !scope.universeUnavailable ? <Link href={detailHref} className="mt-8 inline-flex min-h-12 items-center rounded-xl bg-[var(--ko-accent-soft)] px-5 font-semibold text-accent">{row ? "시총 변화 차트·상세 정보 보기 ↗" : "랭킹에서 단지 상태 확인 ↗"}</Link> : null}
-        <nav className="mt-8 flex flex-wrap gap-5 text-control text-accent" aria-label="단지 페이지 탐색">{!row && !local ? <Link className="ko-text-link" prefetch={false} href={`/complex/${resolvedParams.id}/facts`}>매매 실거래 내역</Link> : null}<Link className="ko-text-link" href="/play">다른 아파트 찾기</Link>{!scope.universeUnavailable ? <Link className="ko-text-link" href={`/ranking?${new URLSearchParams({ universe: code, view: "published" })}`}>{publicRegionLabel(code)} 공표 순위 보기</Link> : null}</nav>
+        <nav className="mt-8 flex flex-wrap gap-5 text-control text-accent" aria-label="단지 페이지 탐색">{facts && !row && !scope.universeUnavailable && <Link href={detailHref}>단지 상세 정보 보기 ↗</Link>}{!row && !local ? <Link className="ko-text-link" prefetch={false} href={`/complex/${resolvedParams.id}/facts`}>매매 실거래 내역</Link> : null}<Link className="ko-text-link" href="/play">다른 아파트 찾기</Link>{!scope.universeUnavailable ? <Link className="ko-text-link" href={`/ranking?${new URLSearchParams({ universe: code, view: "published" })}`}>{publicRegionLabel(code)} 공표 순위 보기</Link> : null}</nav>
         <p className="mt-10 text-caption leading-copy text-muted">공개 테스트 중 · 추정 시가총액과 순위는 참고 정보이며, 공식 가격지수나 투자 추천이 아닙니다.</p>
       </article>
     </div>
