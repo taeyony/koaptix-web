@@ -169,14 +169,14 @@ export type HistoryChartSeries = {
   points: HistoryChartPoint[];
 };
 
-export type DbLatestRankBoardWeeklyRow = DbLatestRankBoardRow &
+export type DbLatestRankBoardWeeklyRow = DbLatestRankBoardRow & { regionalRankNote?: string; detailRegionalFallback?: boolean } &
   WeeklyDeltaPayload & {
     high_market_cap_52w?: number | string | null;
     recovery_rate_52w?: number | string | null;
   };
 
 export type DbComplexDetailSheetWeeklyRow =
-  DbComplexDetailSheetBaseRow &
+  DbComplexDetailSheetBaseRow & { comparisonRow?: DbLatestRankBoardWeeklyRow; regionalRankNote?: string } &
   WeeklyDeltaPayload & {
     high_market_cap_52w?: number | string | null;
     recovery_rate_52w?: number | string | null;
@@ -265,6 +265,8 @@ export type RankingItem = import("./priceProvenance").PriceProvenance & {
 export type PublishedRankingItem = RankingItem &
   KoaptixUniverseServicePublicationIdentity;
 export type ComplexDetail = import("./priceProvenance").PriceProvenance & {
+  comparisonItem?: RankingItem;
+  regionalRankNote?: string;
   outsideNationalTop?: boolean;
   publication: ComplexDetailPublication;
   complexId: string;

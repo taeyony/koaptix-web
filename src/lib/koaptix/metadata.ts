@@ -49,7 +49,7 @@ export async function buildComplexMetadata(
     const title = `${row.apt_name_ko} | KOAPTIX 아파트 시가총액 랭킹`;
     const description = [
       `${row.snapshot_date} 기준`,
-      `${nationalRequest && universeCode !== "KOREA_ALL" ? "전국 1,000위 밖 · " : ""}${universeCode === "KOREA_ALL" ? "전국" : publicRegionLabel(universeCode)} 공개 랭킹 ${row.rank_all}위`,
+      `${nationalRequest && universeCode !== "KOREA_ALL" ? "전국 순위 확인 중 · " : ""}${universeCode === "KOREA_ALL" ? "전국" : publicRegionLabel(universeCode)} 공개 랭킹 ${row.rank_all}위`,
       `단지 전체 추정 시가총액 ${formatMarketCapKrw(Number(row.market_cap_krw))}`,
       [row.sigungu_name, row.legal_dong_name].filter(Boolean).join(" "),
       "실거래가와 세대수로 추정한 참고 정보입니다.",

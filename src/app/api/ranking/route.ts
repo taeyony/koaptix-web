@@ -1,3 +1,4 @@
+import { readPublicResponse } from "../../../lib/koaptix/publicationReadCache.server";
 import { getPublicationTotals } from "../../../lib/koaptix/publicationTotals";
 import { currentRankingWeek } from "../../../lib/koaptix/weeklyFreshness";
 import { readPriceProvenance } from "../../../lib/koaptix/priceProvenance";
@@ -475,6 +476,10 @@ function toRankingItem(
 }
 
 export async function GET(request: NextRequest) {
+  return readPublicResponse(request, readLive);
+}
+
+async function readLive(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
 
   const rawUniverseCode =

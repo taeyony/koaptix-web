@@ -1,3 +1,4 @@
+import { readPublicResponse } from "../../../lib/koaptix/publicationReadCache.server";
 import { readPriceProvenance } from "../../../lib/koaptix/priceProvenance";
 import { withVerifiedPropertyProfile } from "../../../lib/koaptix/verifiedPropertyProfile";
 /**
@@ -532,6 +533,10 @@ async function fetchBoardPayload(
 }
 
 export async function GET(request: NextRequest) {
+  return readPublicResponse(request, readLive);
+}
+
+async function readLive(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
 
   const rawUniverseCode =

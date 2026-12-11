@@ -81,7 +81,7 @@ export default async function ComplexSharePage({
         {row ? <>
           <p className="mt-4 text-body text-muted">{[row.sigungu_name, row.legal_dong_name].filter(Boolean).join(" ")} · 순위·시총 기준일 <time dateTime={row.snapshot_date}>{row.snapshot_date}</time> · 공표일 <time dateTime={row.published_at}>{new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Seoul"}).format(new Date(row.published_at))}</time></p>
           <dl className="mt-8 grid gap-4 sm:grid-cols-3">
-            {[...(code === "KOREA_ALL" && row.universe_code !== code ? [{label:"전국 순위",value:"전국 1,000위 밖",date:row.snapshot_date}] : []), { label: detailRankLabel(row), value: `${Number(row.rank_all).toLocaleString("ko-KR")}위`, date: row.snapshot_date },
+            {[...(row.regionalRankNote ? [{label:"지역 순위",value:row.regionalRankNote,date:row.snapshot_date}] : []), ...(code === "KOREA_ALL" && row.universe_code !== code ? [{label:"전국 순위",value:"전국 순위 확인 중",date:row.snapshot_date}] : []), { label: detailRankLabel(row), value: `${Number(row.rank_all).toLocaleString("ko-KR")}위`, date: row.snapshot_date },
               { label: phase?.publishedScope ? "순위 기준일 추정 시가총액" : "단지 전체 추정 시가총액", value: formatKrwCompact(row.market_cap_krw),
                 note: phase?.publishedScope ? `당시 시총 계산 세대수 · ${phase.publishedScope}` : undefined },
               { label: phase ? "현재 확인한 단지 세대수" : "세대수",

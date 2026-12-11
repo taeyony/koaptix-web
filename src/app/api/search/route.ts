@@ -1,4 +1,5 @@
-import { getLocalSaleSnapshot, getPublishedFactsRank, factsPublicationCoverage } from "../../../lib/koaptix/complexFacts.server";
+import { readPublicResponse } from "../../../lib/koaptix/publicationReadCache.server";
+import { getLocalSaleSnapshot } from "../../../lib/koaptix/complexFacts.server";
 import { readPriceProvenance } from "../../../lib/koaptix/priceProvenance";
 import { withVerifiedPropertyProfile } from "../../../lib/koaptix/verifiedPropertyProfile";
 import { NextRequest, NextResponse } from "next/server";
@@ -2441,12 +2442,15 @@ function buildRegionAliasFailClosedPayload(
 
 function discoveryPrice(candidate: DiscoveryCandidate): DiscoveryCandidate {
   const latest = getLocalSaleSnapshot(candidate.complexId)?.latestSale;
-  const archived = getPublishedFactsRank(candidate.complexId);
-  return {...candidate, nationalRankNote: archived ? factsPublicationCoverage.snapshotDate+" 전국 "+archived.rank+"위" : factsPublicationCoverage.snapshotDate+" 전국 순위 미포함",
+  return {...candidate, nationalRankNote: "현재 순위는 단지 상세에서 확인할 수 있어요.",
     ...(latest ? {saleSummary:{date:latest.contractDate,low:latest.minPriceManwon,high:latest.maxPriceManwon}} : {})};
 }
 
 export async function GET(request: NextRequest) {
+  return readPublicResponse(request, readLive);
+}
+
+async function readLive(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
 
   const enteredQuery = (searchParams.get("q") ?? "").trim();
@@ -2922,6 +2926,7 @@ export async function GET(request: NextRequest) {
         publication_version: localSource.publication_version,
         publication_event_id: localSource.publication_event_id,
         published_at: localSource.published_at,
+        snapshot_date: localSource.snapshot_date,
         surface_code: localSource.surface_code,
         universeCode: requestedUniverseCode,
         requestedUniverseCode,

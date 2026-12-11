@@ -1,3 +1,4 @@
+import { readPublicResponse } from "../../../lib/koaptix/publicationReadCache.server";
 /**
  * Tactical map delivery route.
  * KOREA_ALL / macro map은 source of truth 체인을 유지한 채 delivery 최적화로 안정화한다.
@@ -914,6 +915,10 @@ async function fetchMapPayload(
 }
 
 export async function GET(request: NextRequest) {
+  return readPublicResponse(request, readLive);
+}
+
+async function readLive(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
 
   const rawUniverseCode =

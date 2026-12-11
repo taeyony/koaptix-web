@@ -1251,35 +1251,33 @@ export function RankingBoardClient({
     if (!requestedComparison && !requestedComparisonSeed) { comparisonRestoreRef.current = ""; return; }
     if (isBoardLoading || boardDeliveryMeta.source === "client_pending" || boardDeliveryMeta.source === "client_error" ||
       boardDeliveryMeta.renderedUniverseCode !== boardUniverseCode || comparisonRestoreRef.current === comparisonRequestKey) return;
-    comparisonRestoreRef.current = comparisonRequestKey;
-    if (requestedComparisonSeed) {
-      const item = presentationBoardItems.find(row => row.complexId === requestedComparisonSeed);
-      const exact = !requestedComparison && item && getComparisonStartPath(item) === `/ranking?${new URLSearchParams({
-        universe: boardUniverseCode, compareWith: requestedComparisonSeed,
-        comparisonDate: requestedComparisonDate ?? "", comparisonEvent: requestedComparisonEvent ?? "",
-      })}`;
-      startTransition(() => {
-        if (!exact) {
-          setComparisonLinkError({ key: comparisonRequestKey, message: `선택한 단지의 ${requestedComparisonDate && isComparisonDate(requestedComparisonDate) ? `${requestedComparisonDate} 기준 ` : ""}공개 자료를 현재 랭킹에서 확인하지 못했어요. 다른 지역·기준일로 바꾸지 않았어요. 현재 공개 순위를 확인한 뒤 다시 비교해 주세요.` });
-          return;
-        }
-        setComparisonLinkError(null);
-        setComparisonItems([item]);
-        setIsComparisonOpen(true);
+    const controller = new AbortController();
+    async function resolveComparison(id: string) {
+      const present = presentationBoardItems.find(row => row.complexId === id);
+      if (present) return present;
+      if (!/^[1-9]\d*$/.test(id)) return null;
+      const response = await fetch(COMPLEX_DETAIL_API(id, boardUniverseCode, requestedComparisonDate), {
+        signal: controller.signal, cache: "no-store",
       });
-      return;
+      const payload = response.ok ? await response.json() : null;
+      const item: RankingItem | undefined = payload?.data?.comparisonItem;
+      return item?.complexId === id && item.universeCode === boardUniverseCode ? item : null;
     }
-    const ids = parseComparisonIds(requestedComparison);
-    const selected = ids.map(id => presentationBoardItems.find(item => item.complexId === id));
-    if (ids.length !== 2 || selected.some(item => !item)) {
-      startTransition(() => setComparisonLinkError({ key: comparisonRequestKey, message: "공유한 두 단지를 현재 지역의 공개 TOP1000에서 모두 확인하지 못했어요. 검색하거나 다른 단지를 선택해 주세요." }));
-      return;
-    }
-    startTransition(() => {
-      setComparisonLinkError(null);
-      setComparisonItems(selected as RankingItem[]);
-      setIsComparisonOpen(true);
+    const ids = requestedComparisonSeed && !requestedComparison ? [requestedComparisonSeed] : parseComparisonIds(requestedComparison);
+    void Promise.all(ids.map(resolveComparison)).then(items => {
+      if (controller.signal.aborted) return;
+      const selected = items.filter((item): item is RankingItem => Boolean(item));
+      const valid = selected.length === ids.length && (requestedComparisonSeed
+        ? ids.length === 1 && getComparisonStartPath(selected[0]) === `/ranking?${new URLSearchParams({
+          universe: boardUniverseCode, compareWith: requestedComparisonSeed, comparisonDate: requestedComparisonDate ?? "", comparisonEvent: requestedComparisonEvent ?? "",
+        })}` : ids.length === 2 && Boolean(getComparisonFacts(selected)));
+      if (!valid) throw new Error("comparison unavailable");
+      comparisonRestoreRef.current = comparisonRequestKey;
+      startTransition(() => { setComparisonLinkError(null); setComparisonItems(selected); setIsComparisonOpen(true); });
+    }).catch(() => {
+      if (!controller.signal.aborted) setComparisonLinkError({ key: comparisonRequestKey, message: "선택한 단지의 해당 공표 자료를 확인하지 못했어요. 현재 순위를 확인한 뒤 다시 비교해 주세요." });
     });
+    return () => controller.abort();
   }, [requestedComparison, requestedComparisonSeed, requestedComparisonDate, requestedComparisonEvent, comparisonRequestKey, boardUniverseCode, boardDeliveryMeta, presentationBoardItems, isBoardLoading]);
 
   const fresh = currentRankingWeek(presentationBoardItems[0]?.snapshotDate);

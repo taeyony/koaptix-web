@@ -253,14 +253,13 @@ export async function getExactWeeklyMarketCapComparisonMap(
 
     // A previous total alone does not establish the same calculation basis.
     // Short-circuit on absent prior snapshots before reading any components.
-    const previousEvidence = await withLocalQueryTimeout(supabase.from("apt_market_cap_snapshot")
-      .select("snapshot_date,complex_id,market_cap_krw,total_household_count,priced_household_count,total_cluster_count,priced_cluster_count,calculation_version,price_method_summary")
-      .eq("snapshot_date", previousSnapshotDate).in("complex_id", complexIds).limit(complexIds.length), 1200, "WEEKLY_CAP_EVIDENCE_TIMEOUT");
+    const readEvidence = (date: string) => withLocalQueryTimeout(supabase.from("apt_market_cap_snapshot")
+      .select("snapshot_date,complex_id,market_cap_krw,total_household_count,priced_household_count,total_cluster_count,priced_cluster_count,calculation_version,price_method_summary").eq("snapshot_date", date).in("complex_id", complexIds).limit(complexIds.length), 1200, "WEEKLY_CAP_EVIDENCE_TIMEOUT");
+    const [previousEvidence, currentEvidence] = await Promise.all([
+      readEvidence(previousSnapshotDate), readEvidence(normalizedBoardDate),
+    ]);
     if (previousEvidence.error || !previousEvidence.data?.length) return new Map();
     const eligibleIds = previousEvidence.data.map(row => Number(row.complex_id));
-    const currentEvidence = await withLocalQueryTimeout(supabase.from("apt_market_cap_snapshot")
-      .select("snapshot_date,complex_id,market_cap_krw,total_household_count,priced_household_count,total_cluster_count,priced_cluster_count,calculation_version,price_method_summary")
-      .eq("snapshot_date", normalizedBoardDate).in("complex_id", eligibleIds).limit(eligibleIds.length), 1200, "WEEKLY_CAP_EVIDENCE_TIMEOUT");
     if (currentEvidence.error) return new Map();
     const components: CapComponentEvidence[] = [];
     for (let offset = 0; offset < 20000; offset += 1000) {
@@ -699,7 +698,15 @@ export async function getDetailPublicationRow(id: string, code: string) {
     : await withLocalQueryTimeout(getHomeRankDate(DEFAULT_UNIVERSE_CODE), 2000, "DETAIL_POINTER_TIMEOUT");
   if (!national) throw new Error("National publication unavailable");
   const row = pickDetailPublication(id,rows,national);
-  return row ? {...withVerifiedPropertyProfile(row), detailRegionalFallback: row.universe_code !== DEFAULT_UNIVERSE_CODE || Number(row.rank_all) > 1000} : null;
+  if (!row) return null;
+  const nationalRow = country.find(item => item.publication_event_id === national.publication_event_id &&
+    item.generation_id === national.generation_id && item.snapshot_date === national.snapshot_date &&
+    Number(item.publication_version) === Number(national.publication_version));
+  const chosen = nationalRow ?? row;
+  const regionalRankNote = nationalRow && row.universe_code !== DEFAULT_UNIVERSE_CODE
+    ? `${(await import("./detailPublication")).detailRankLabel(row)} ${Number(row.rank_all).toLocaleString("ko-KR")}위` : undefined;
+  return { ...withVerifiedPropertyProfile(chosen), regionalRankNote,
+    detailRegionalFallback: row.universe_code !== DEFAULT_UNIVERSE_CODE || Number(chosen.rank_all) > 1000 };
 }
 
 export async function getComplexDetailById(
@@ -735,6 +742,8 @@ export async function getComplexDetailById(
 
   return {
     ...liveRow,
+    comparisonRow: published,
+    regionalRankNote: published.regionalRankNote,
     sigungu_name: resolvedSigungu,
     sigungu_full_name: resolvedSigunguFull,
     legal_dong_name: resolvedDong,
@@ -1124,7 +1133,7 @@ export const COMPLEX_CHART_HISTORY_ROW_LIMIT = 2500;
 export async function getHomeRankDate(universeCode: string) {
   const {data,error}=await createServerSupabase().from(PUBLISHED_UNIVERSE_SERVICE_VIEW)
     .select("universe_code,surface_code,snapshot_date,generation_id,publication_version,publication_event_id,published_at")
-    .eq("surface_code","UNIVERSE_SERVICE").eq("universe_code",universeCode).order("rank_all",{ascending:true}).limit(1);
+    .eq("surface_code","UNIVERSE_SERVICE").eq("universe_code",universeCode).order("rank_all",{ascending:true}).limit(1).abortSignal(AbortSignal.timeout(2000));
   if (error || data?.length !== 1) return null;
   return requireUniformUniverseServicePublication(data,universeCode);
 }

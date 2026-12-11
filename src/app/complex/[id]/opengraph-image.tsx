@@ -15,7 +15,7 @@ export default async function OpenGraphImage({ params }: { params: RouteParams }
   const title = row?.apt_name_ko ?? "우리 아파트, 전국에서 몇 등일까?";
   const location = row ? [row.sigungu_name, row.legal_dong_name].filter(Boolean).join(" ") : "공개된 아파트의 추정 시가총액과 순위를 확인해 보세요.";
   const metrics = row ? [
-    { label: row.universe_code === "KOREA_ALL" ? "전국 공개 순위" : "전국 1,000위 밖 · " + detailRankLabel(row), value: Number(row.rank_all).toLocaleString("ko-KR") + "위" },
+    { label: row.universe_code === "KOREA_ALL" ? "전국 공개 순위" : "전국 순위 확인 중 · " + detailRankLabel(row), value: Number(row.rank_all).toLocaleString("ko-KR") + "위" },
     { label: "단지 전체 추정 시가총액", value: formatKrwCompact(row.market_cap_krw) },
   ] : [];
 

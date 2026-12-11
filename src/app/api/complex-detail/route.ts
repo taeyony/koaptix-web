@@ -1,5 +1,5 @@
 import { getComplexDetailById } from "../../../lib/koaptix/queries";
-import { mapComplexDetailRow } from "../../../lib/koaptix/mappers";
+import { mapComplexDetailRow, mapLatestRankBoardRow } from "../../../lib/koaptix/mappers";
 import { resolveUniverseRequest } from "../../../lib/koaptix/universes";
 
 export async function GET(request: Request) {
@@ -28,7 +28,7 @@ export async function GET(request: Request) {
     }
 
     return Response.json(
-      { data: {...mapComplexDetailRow(row), outsideNationalTop: scope.requestedUniverseCode === "KOREA_ALL" && (row.publication.universe_code !== "KOREA_ALL" || Number(row.rank_all) > 1000)} },
+      { data: {...mapComplexDetailRow(row), comparisonItem: row.comparisonRow ? { ...mapLatestRankBoardRow(row.comparisonRow), ...row.publication, detailRegionalFallback: row.comparisonRow.detailRegionalFallback } : undefined, regionalRankNote: row.regionalRankNote, outsideNationalTop: scope.requestedUniverseCode === "KOREA_ALL" && row.publication.universe_code !== "KOREA_ALL"} },
       { status: 200, headers: { "Cache-Control": "no-store" } }
     );
   } catch (error) {

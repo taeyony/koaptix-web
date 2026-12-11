@@ -13,3 +13,4 @@
 !tailwind.config.ts
 !eslint.config.mjs
 !.vercelignore
+!vercel.json

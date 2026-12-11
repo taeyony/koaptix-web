@@ -573,7 +573,8 @@ function OpenComplexDetailSheet({
   const publicationDay = typeof publishedAt === "string" && Number.isFinite(Date.parse(publishedAt))
     ? new Date(Date.parse(publishedAt) + 9 * 3_600_000).toISOString().slice(0, 10) : null;
   const universeCode = rankUniverseCode ?? "KOREA_ALL";
-  const canCompare = Boolean(item && getComparisonStartPath(item));
+  const comparisonItem = item ?? detail?.comparisonItem;
+  const canCompare = Boolean(comparisonItem && getComparisonStartPath(comparisonItem));
   const householdCount = detail?.householdCount ?? item?.households ?? null;
   const phase = getPhaseHouseholdDisplay(activeComplexId, sourceName, {
     snapshotDate, marketCap, households: item?.households ?? householdCount, universeCode: rankUniverseCode,
@@ -672,14 +673,15 @@ function OpenComplexDetailSheet({
               publication={item ? { ...item, snapshot_date: item.snapshotDate, universe_code: item.universeCode } : detail?.publication} /></div> : null}
 
             {onCompare ? <div className="mb-5">
-              <button type="button" disabled={!canCompare} onClick={() => { if (item && canCompare) onCompare(item); }}
+              <button type="button" disabled={!canCompare} onClick={() => { if (comparisonItem && canCompare) onCompare(comparisonItem); }}
                 className="inline-flex min-h-12 items-center rounded-xl border border-[var(--ko-border)] bg-[var(--ko-accent-soft)] px-5 text-control font-semibold text-accent disabled:opacity-50">
                 이 단지와 비교하기
               </button>
               {!canCompare ? <p className="mt-2 text-caption text-muted">공개 순위·지역·기준일이 확인된 단지만 비교할 수 있어요.</p> : null}
             </div> : null}
 
-            {detail?.outsideNationalTop && <p className="my-2 text-sm text-muted">전국 1,000위 밖</p>}
+            {detail?.regionalRankNote && <p className="my-2 text-sm text-muted">{detail.regionalRankNote}</p>}
+            {detail?.outsideNationalTop && <p className="my-2 text-sm text-muted">전국 순위 확인 중</p>}
             <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
               <Metric
                 label={detail?.outsideNationalTop ? detailRankLabel({universe_code:detail.publication.universe_code,sigungu_name:detail.locationLabel}) : publicRankScopeLabel(rankUniverseCode)}

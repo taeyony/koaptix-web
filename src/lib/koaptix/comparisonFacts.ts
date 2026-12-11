@@ -34,7 +34,7 @@ function comparisonRow(value: unknown) {
   const cap = Number(alias(row, ["marketCapKrw", "market_cap_krw"]));
   const code = alias(row, ["universeCode", "universe_code"]);
   if (typeof complexId !== "string" || !/^[1-9]\d*$/.test(complexId) || typeof name !== "string" || !name.trim() ||
-      !Number.isSafeInteger(rank) || rank < 1 || rank > 1000 || !Number.isSafeInteger(cap) || cap <= 0 || typeof code !== "string") throw new Error("Invalid comparison value");
+      !Number.isSafeInteger(rank) || rank < 1 || (rank > 1000 && row.detailRegionalFallback !== true) || !Number.isSafeInteger(cap) || cap <= 0 || typeof code !== "string") throw new Error("Invalid comparison value");
   const scope = resolveUniverseRequest(code, { capability: "ranking" });
   if (scope.universeUnavailable || scope.requestedUniverseCode !== code) throw new Error("Unavailable comparison scope");
   return { ...row, complexId, name: publicComplexName(name), rank, marketCapKrw: cap,

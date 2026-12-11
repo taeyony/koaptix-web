@@ -45,7 +45,7 @@ export default async function ComplexFactsPage({params, searchParams}: Props) {
   const {id} = await params;
   const [facts, publicResult] = await Promise.all([readFacts(id), getPublicPageComplexResult(id, "KOREA_ALL")]);
   const published = publicResult.row;
-  if (!facts && published) return <main className="mx-auto max-w-3xl p-6"><h1>{published.apt_name_ko}</h1><p>{published.universe_code !== "KOREA_ALL" && "전국 1,000위 밖 · "}{detailRankLabel(published)} {published.rank_all}위 · {formatKrwCompact(published.market_cap_krw)} · {Number(published.household_count).toLocaleString("ko-KR")}세대 · {published.snapshot_date}</p><Link href={`/complex/${id}`}>단지 상세 정보 보기</Link></main>;
+  if (!facts && published) return <main className="mx-auto max-w-3xl p-6"><h1>{published.apt_name_ko}</h1><p>{published.universe_code !== "KOREA_ALL" && "전국 순위 확인 중 · "}{detailRankLabel(published)} {Number(published.rank_all).toLocaleString("ko-KR")}위 {published.regionalRankNote} · {formatKrwCompact(published.market_cap_krw)} · {Number(published.household_count).toLocaleString("ko-KR")}세대 · {published.snapshot_date}</p><Link href={`/complex/${id}`}>단지 상세 정보 보기</Link></main>;
   if (!facts) { if (publicResult.status === "unavailable") return <main>지금은 공표 정보를 불러오기 어려워요.</main>; notFound(); }
   const {name, location, sales, archived} = facts;
   const households = published?.household_count == null ? facts.households : Number(published.household_count);
@@ -78,7 +78,7 @@ export default async function ComplexFactsPage({params, searchParams}: Props) {
         <p className="text-sm font-semibold text-accent">단지 상세</p>
         <h1 className="mt-2 text-3xl font-bold">{name}</h1>
         <p className="mt-2 text-muted" data-testid="facts-location">{location}</p>
-        {published && <p>{published.universe_code !== "KOREA_ALL" && "전국 1,000위 밖 · "}{detailRankLabel(published)} {published.rank_all}위 · {formatKrwCompact(published.market_cap_krw)} · {published.snapshot_date}</p>}
+        {published && <p>{published.universe_code !== "KOREA_ALL" && "전국 순위 확인 중 · "}{detailRankLabel(published)} {Number(published.rank_all).toLocaleString("ko-KR")}위 {published.regionalRankNote} · {formatKrwCompact(published.market_cap_krw)} · {published.snapshot_date}</p>}
         {publicResult.status === "unavailable" && <p role="status">공표 정보를 불러오지 못했어요. 잠시 후 다시 확인해 주세요.</p>}
         {!published && <ComplexFactsSummary ranking={ranking} households={households} absent={publicResult.status === "not_found" && !facts.valuation?.published} />}
         {ranking && publicResult.status !== "ready" && <p className="mt-2 text-sm text-muted">
