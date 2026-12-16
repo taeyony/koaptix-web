@@ -3,7 +3,7 @@ import directory from "../lib/koaptix/data/august-directory-reasons.json";
 import august from "../lib/koaptix/data/august-rank-exclusions.json";
 import { formatKrwCompact } from "../lib/formatters";
 import { factsPublicationCoverage, regionalAmountBelowNationalCutoff, type ComplexFacts } from "../lib/koaptix/complexFacts.server";
-import { VERIFIED_SALES_AS_OF } from "../lib/koaptix/salePresentation";
+import { PREVIOUS_VALUATION_AS_OF } from "../lib/koaptix/salePresentation";
 
 const JINWOL_SAEHAN_ID = "168776";
 
@@ -54,7 +54,7 @@ export function UnrankedReason({ id, facts }: { id: string; facts: ComplexFacts 
                 <dd>이날 전국 순위표에는 {facts.name}이 없어요. 당시 미등재 사유는 이 화면에서 확인할 수 없어요.</dd>
               </div>
               <div>
-                <dt className="font-semibold">참고 시총 · <time dateTime={VERIFIED_SALES_AS_OF}>{VERIFIED_SALES_AS_OF}</time></dt>
+                <dt className="font-semibold">참고 시총 · <time dateTime={PREVIOUS_VALUATION_AS_OF}>{PREVIOUS_VALUATION_AS_OF}</time></dt>
                 <dd>전체 {homes.toLocaleString("ko-KR")}세대 중 {counted.toLocaleString("ko-KR")}세대의 금액을 합산했어요.{subtotal.modeled && " 추정 금액도 포함돼요."}</dd>
               </div>
             </dl>

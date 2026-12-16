@@ -3,7 +3,7 @@ import { WeeklyReferenceChange } from "./home/WeeklyReferenceChange";
 import { PartialValuationSummary } from "./RegionalSubtotal";
 import { formatKrw, formatKrwCompact } from "../lib/formatters";
 import { factsPublicationCoverage, type FactsValuation, type getPublishedFactsRank } from "../lib/koaptix/complexFacts.server";
-import { VERIFIED_SALES_AS_OF } from "../lib/koaptix/salePresentation";
+import { PREVIOUS_VALUATION_AS_OF } from "../lib/koaptix/salePresentation";
 
 const number = new Intl.NumberFormat("ko-KR");
 const percent = new Intl.NumberFormat("ko-KR", {maximumFractionDigits: 1});
@@ -24,7 +24,7 @@ export function FactsValuationCard({id, evidence, households, ranking}: {
   const reference = factsReference && (!chartReference || factsReference[0] > chartReference.date)
     ? {date: factsReference[0], value: factsReference[1], midMonth: true, scope: undefined}
     : chartReference;
-  const asOf = ranking?.sourceCutoff ?? VERIFIED_SALES_AS_OF;
+  const asOf = ranking?.sourceCutoff ?? PREVIOUS_VALUATION_AS_OF;
   const total = groups?.reduce((sum, [, homes]) => sum + homes, 0) ?? 0;
   const consistent = !!groups && total > 0 && total === households;
   const covered = groups?.reduce((sum, [, homes, count]) => sum + (count >= 3 ? homes : 0), 0) ?? 0;

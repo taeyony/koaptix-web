@@ -1,8 +1,11 @@
+import archivePolicy from "./data/weekly-sales/archive-policy.json";
 import "server-only";
 import { gunzipSync } from "node:zlib";
-import data from "./data/area-price-peers.json";
+import archived from "./data/area-price-peers.json";
 import { areaPriceSourceVersion } from "./areaPriceSourceVersion.server";
-import { VERIFIED_SALES_AS_OF } from "./salePresentation";
+import weekly from "./data/weekly-sales/peers.json";
+import edition from "./data/weekly-sales/sale-edition.json";
+import { ARCHIVED_SALES_AS_OF } from "./salePresentation";
 
 export type AreaPriceBasis = {
   band: number;
@@ -35,6 +38,12 @@ type Row = [id: number, region: string, price: number, date: string, daySales: n
 type Band = { rows: Row[]; byId: Map<number, Row>; regionCounts: Map<string, number> };
 type Example = [peer: number, date: string, price: number, area: string, page: number];
 type ExampleShard = Record<string, Record<string, Partial<Record<Scope, Example>>>>;
+type IndexData = {asOf:string; from:string; sourceVersion:string; sites:string[]; bands:Record<string,string>; historicalExamples:string[]};
+const withdrawals: Record<string, string[][] | undefined> = archivePolicy.withdrawals;
+function affectedArchiveBand(data: IndexData, id: number, band: number) {
+  return data === archived && withdrawals[String(id)]?.some(row => Math.floor(Number(row[2])) === band);
+}
+function makeReader(data: IndexData) {
 const compressedBands: Readonly<Record<string, string | undefined>> = data.bands;
 const siteCache = new Map<number, Record<string, Site>>();
 const bandCache = new Map<number, Band>();
@@ -92,7 +101,7 @@ function emptyScope(index: Band, target: Row, band: number, scope: Scope): NoMat
   const [peerId, date, amount, exactArea, page] = example;
   const peer = siteFor(peerId);
   const latest = index.byId.get(peerId);
-  if (!peer || !latest || peerId === id || (latest[1] === region) !== (scope === "regional") ||
+  if (affectedArchiveBand(data,peerId,band) || !peer || !latest || peerId === id || (latest[1] === region) !== (scope === "regional") ||
       Math.floor(Number(exactArea)) !== band || date < data.from || date > latest[3] ||
       Math.abs(amount - price) * 10 > price || Math.abs(latest[2] - price) * 10 <= price ||
       !Number.isSafeInteger(page) || page < 1) return { comparableSites };
@@ -115,16 +124,15 @@ function firstWithinRange(rows: Row[], price: number) {
   return low;
 }
 
-export function getAreaPriceComparison(id: string, preferredBand?: number): AreaPriceComparison | null {
-  if (!/^[1-9]\d{0,9}$/.test(id) || data.asOf !== VERIFIED_SALES_AS_OF ||
-      data.sourceVersion !== areaPriceSourceVersion()) return null;
+return function comparison(id: string, preferredBand?: number): AreaPriceComparison | null {
+  if (!/^[1-9]\d{0,9}$/.test(id)) return null;
   const site = siteFor(Number(id));
   if (!site) return null;
   const [, regionLabel, , bands] = site;
   const band = bands.find(([n]) => n === preferredBand)?.[0] ?? bands[0][0];
   const index = bandFor(band);
   const target = index?.byId.get(Number(id));
-  if (!index || !target) return null;
+  if (!index || !target || affectedArchiveBand(data,Number(id),band)) return null;
   const price = target[2];
   const regional: Row[] = [];
   const other: Row[] = [];
@@ -133,7 +141,7 @@ export function getAreaPriceComparison(id: string, preferredBand?: number): Area
   for (let i = firstWithinRange(index.rows, price); i < index.rows.length; i++) {
     const row = index.rows[i];
     if (row[2] * 10 > price * 11) break;
-    if (row[0] === target[0]) continue;
+    if (row[0] === target[0] || affectedArchiveBand(data,row[0],band)) continue;
     const list = row[1] === regionLabel ? regional : other;
     if (list.length === 3 && nearestFirst(row, list[2]) >= 0) continue;
     list.push(row);
@@ -155,4 +163,12 @@ export function getAreaPriceComparison(id: string, preferredBand?: number): Area
       ...(!other.length && { other: emptyScope(index, target, band, "other") }),
     },
   };
+}
+
+}
+const archivedReader = makeReader(archived);
+const weeklyReader = makeReader(weekly);
+export function getAreaPriceComparison(id: string, band?: number, useWeekly = false) {
+  if (useWeekly) return weekly.asOf === edition.asOf && weekly.sourceVersion === edition.salesDigest ? weeklyReader(id, band) : null;
+  return archived.asOf === ARCHIVED_SALES_AS_OF && archived.sourceVersion === areaPriceSourceVersion() ? archivedReader(id, band) : null;
 }

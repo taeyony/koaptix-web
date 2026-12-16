@@ -1539,7 +1539,7 @@ export function NeonMap({ items, toolbar }: { items: RankingItem[]; toolbar?: Re
         </p>
         <div className="space-y-1">
           {mapSearchSuggestions.discoveryCandidates.map(candidate => (
-            <ComplexFactsLink key={candidate.discoveryId} id={candidate.complexId} name={candidate.displayName} location={candidate.regionLabel} testId="neon-map-local-search-discovery-candidate" />
+            <ComplexFactsLink key={candidate.discoveryId} id={candidate.complexId} name={candidate.displayName} location={candidate.regionLabel} summary={candidate.estimatedCoverage !== undefined ? candidate : undefined} testId="neon-map-local-search-discovery-candidate" />
           ))}
         </div>
       </div>

@@ -13,3 +13,10 @@ export function detailRankLabel(row: Pick<Row,"universe_code"|"sigungu_name">) {
   return publicRankScopeLabel(code);
 }
 
+
+export function calculationScope(totalInput: unknown, valuedInput: unknown): string | undefined {
+  const total = Number(totalInput);
+  const valued = Number(valuedInput);
+  if (!Number.isSafeInteger(total) || !Number.isSafeInteger(valued) || valued <= 0 || valued >= total) return;
+  return `전체 ${total.toLocaleString("ko-KR")}세대 중 ${valued.toLocaleString("ko-KR")}세대 기준`;
+}

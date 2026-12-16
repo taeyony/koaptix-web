@@ -256,6 +256,7 @@ export function mapComplexDetailRow(
     locationLabel,
 
     householdCount: toNullableNumber(row.household_count),
+    valuedHouseholds: toNullableNumber(row.valued_households),
     approvalYear,
     ageYears: approvalYear != null ? Math.max(currentYear - approvalYear, 0) : null,
     buildingCount: toNullableNumber(row.building_count),

@@ -57,7 +57,14 @@ export async function GET(request: Request) {
     try {
       const {areaPeriodHistory}=await import("../../../lib/koaptix/areaHistoryPeriods.server");
       const anchors=await getComplexHistoryPublicAnchors(complexIds);
-      const series=Object.fromEntries(complexIds.map(id=>[id,areaPeriodHistory(id,anchors[id],mode)]));
+      const {preparedSeries, hasPreparedEstimate} = await import("../../../lib/koaptix/preparedAreaSeries.server");
+      const {hasReview,reviewName,previousReviewAnchor}=await import("../../../lib/koaptix/rentalReview.server");
+      const needsEstimate = complexIds.some(hasReview) || complexIds.some(id => !anchors[id] && hasPreparedEstimate(id));
+      const pointer = needsEstimate ? await (await import("../../../lib/koaptix/queries")).getHomeRankDate("KOREA_ALL") : null;
+      const series = Object.fromEntries(complexIds.map(id => [
+        id, reviewName(id,pointer) ? areaPeriodHistory(id,previousReviewAnchor(id),mode) :
+          preparedSeries(id, mode, anchors[id], pointer) ?? areaPeriodHistory(id, anchors[id], mode)
+      ]));
       return Response.json({mode,method:"third_day_inclusive_avg_12m",series},{headers:{"Cache-Control":"private, no-store"}});
     } catch { return Response.json({error:"Current chart reference unavailable"},{status:503,headers:{"Cache-Control":"no-store"}}); }
   }

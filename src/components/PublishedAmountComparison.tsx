@@ -1,6 +1,6 @@
 import type { ComplexFacts } from "../lib/koaptix/complexFacts.server";
 import { getPublishedAmountPeers, getRegionalPublishedPeer } from "../lib/koaptix/publishedAmountPeers.server";
-import { VERIFIED_SALES_AS_OF } from "../lib/koaptix/salePresentation";
+import { PREVIOUS_VALUATION_AS_OF } from "../lib/koaptix/salePresentation";
 import { valuationSubtotalKrw } from "../lib/koaptix/regionComplexDirectory";
 import { formatKrw, formatKrwCompact } from "../lib/formatters";
 import { PublishedAmountPeerList } from "./PublishedAmountPeerList";
@@ -19,7 +19,7 @@ function comparisonAmount(id: string, facts: ComplexFacts) {
     const value = valuationSubtotalKrw(partial);
     if (homes > 0 && homes <= facts.households) {
       const householdScope = `${facts.households.toLocaleString("ko-KR")}세대 중 ${homes.toLocaleString("ko-KR")}세대`;
-      return { date: VERIFIED_SALES_AS_OF, value, label: `${householdScope} 소계`, householdScope };
+      return { date: PREVIOUS_VALUATION_AS_OF, value, label: `${householdScope} 소계`, householdScope };
     }
   }
   const published = getRegionalPublishedPeer(id);

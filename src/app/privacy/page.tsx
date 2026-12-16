@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import styles from "./privacy.module.css";
 
@@ -19,7 +20,7 @@ const sections = [
 export default function PrivacyPage() {
   return (
     <main className={styles.policy}>
-      <a className={styles.home} href="/">KOAPTIX 홈</a>
+      <Link prefetch={false} className={styles.home} href="/">KOAPTIX 홈</Link>
       <header>
         <h1>개인정보 처리방침</h1>
         <p>KOAPTIX에서 아파트를 검색하거나 관심 단지를 저장할 때 어떤 정보가 어디에서 처리되는지 안내합니다.</p>

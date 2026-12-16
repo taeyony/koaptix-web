@@ -1,4 +1,6 @@
 import { readPublicResponse } from "../../../lib/koaptix/publicationReadCache.server";
+import { reviewName } from "../../../lib/koaptix/rentalReview.server";
+import { getCurrentDirectory } from "../../../lib/koaptix/currentDirectory.server";
 import { getLocalSaleSnapshot } from "../../../lib/koaptix/complexFacts.server";
 import { readPriceProvenance } from "../../../lib/koaptix/priceProvenance";
 import { withVerifiedPropertyProfile } from "../../../lib/koaptix/verifiedPropertyProfile";
@@ -2440,10 +2442,20 @@ function buildRegionAliasFailClosedPayload(
   };
 }
 
-function discoveryPrice(candidate: DiscoveryCandidate): DiscoveryCandidate {
-  const latest = getLocalSaleSnapshot(candidate.complexId)?.latestSale;
-  return {...candidate, nationalRankNote: "현재 순위는 단지 상세에서 확인할 수 있어요.",
-    ...(latest ? {saleSummary:{date:latest.contractDate,low:latest.minPriceManwon,high:latest.maxPriceManwon}} : {})};
+import { findEstimate } from "../../../lib/koaptix/estimatedPublication.server";
+
+async function currentDiscoveryPrice(candidates: DiscoveryCandidate[]) {
+  const edition = candidates.length ? await getCurrentDirectory() : null;
+  const ranks = new Map(edition?.rows.map(row => [row.id, row.rank]));
+  return (candidate: DiscoveryCandidate): DiscoveryCandidate => {
+    const latest = getLocalSaleSnapshot(candidate.complexId)?.latestSale;
+    const rank = ranks.get(String(candidate.complexId));
+    const nationalRankNote = reviewName(String(candidate.complexId),edition?.edition) ? "임대 세대 확인 중" : !edition ? "현재 전국 공표 순위를 확인할 수 없습니다." :
+      rank === undefined ? edition.date + " 전국 순위 미포함" : edition.date + " 전국 " + rank + "위";
+    const estimate = rank === undefined ? findEstimate(String(candidate.complexId), edition?.edition) : undefined;
+    return {...candidate, nationalRankNote, ...(estimate ? {estimatedCoverage:estimate.coverage} : {}),
+      ...(latest ? {saleSummary: {date: latest.contractDate, low: latest.minPriceManwon, high: latest.maxPriceManwon}} : {})};
+  };
 }
 
 export async function GET(request: NextRequest) {
@@ -2532,6 +2544,7 @@ async function readLive(request: NextRequest) {
       ? (chooseArea ? "같은 지명이 여러 지역에 있어요. 단지가 확인된 동네를 선택하세요." :
         hasMore ? `일치하는 단지가 더 있어요. 최대 ${candidates.length}곳을 보여드려요. 지역을 선택하거나 동 이름을 함께 입력해 보세요.` : null)
       : resolvedOnBoard ? null : "공개 순위 검색이 지연되어, 이름이 일치하고 실거래가 확인된 단지를 표시합니다.";
+    const discoveryPrice = await currentDiscoveryPrice(candidates);
     return NextResponse.json({
       ok: true, partial: mode === "facts_only" || mode === "board_facts" || hasMore, source: "verified_facts_directory", universeCode: requestedUniverseCode,
       requestedUniverseCode, renderedUniverseCode: requestedUniverseCode, requestedLimit: limit,
@@ -2919,6 +2932,7 @@ async function readLive(request: NextRequest) {
       throw new Error("SEARCH_NAME_LOOKUP_FAILED");
     }
 
+    const discoveryPrice = await currentDiscoveryPrice(discoveryCandidates);
     return NextResponse.json(
       {
         ok: true,
@@ -2966,6 +2980,7 @@ async function readLive(request: NextRequest) {
       message,
     });
     if (locationOnly.length || directory?.hits.length) {
+      const discoveryPrice = await currentDiscoveryPrice(locationOnly);
       return NextResponse.json({
         ok:true, partial:true, universeCode:requestedUniverseCode, requestedUniverseCode,
         renderedUniverseCode:requestedUniverseCode, requestedLimit:limit, resultCount:0,

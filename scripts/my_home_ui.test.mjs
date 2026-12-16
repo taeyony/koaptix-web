@@ -29,6 +29,7 @@ function harness(hookChanges = {}) {
   const mockReact = {
     ...React,
     useEffect() {},
+    useRef(current) { return { current }; },
     useMemo: calculate => calculate(),
     useState(initial) {
       const index = stateIndex++;
@@ -43,11 +44,13 @@ function harness(hookChanges = {}) {
     const code = ts.transpileModule(readFileSync(file, "utf8"), {
       compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
     }).outputText;
-    runInNewContext(code, { module, exports: module.exports, URLSearchParams, require(name) {
+    runInNewContext(code, { module, exports: module.exports, URLSearchParams, process: { env: {} }, require(name) {
       if (name === "react") return mockReact;
       if (name === "next/link") return { __esModule: true, default: ({ href, ...props }) => React.createElement("a", { href, ...props }) };
       if (!name.startsWith(".")) return require(name);
       const resolved = path.resolve(path.dirname(file), name);
+      if (name.endsWith(".json")) return JSON.parse(readFileSync(resolved, "utf8"));
+      if (resolved.endsWith(path.join("home", "PublicationAutoRefresh"))) return { usePublicationRefreshKey: () => null };
       if (resolved === path.join(root, "src/hooks/useBookmarks")) return { useBookmarks: () => bookmarkState };
       if (resolved.endsWith(path.join("home", "ComparisonSheet"))) return { __esModule: true, default: props => {
         comparisonProps.push(props);
@@ -119,7 +122,7 @@ test("the rendered card keeps national and regional ranks with their own exact p
   const rendered = h.render(props(h));
   assert.equal(metric(rendered.html, "전국 공개 순위"), "9위 2026-08-31 기준");
   assert.equal(metric(rendered.html, "송파구 공개 순위"), "2위 2026-07-03 기준");
-  assert.equal(metric(rendered.html, "단지 전체 추정 시가총액"), "1.20조원 2026-08-31 · 전국 공표 기준");
+  assert.equal(metric(rendered.html, "단지 전체 추정 시가총액"), "1.2조 원 2026-08-31 · 전국 공표 기준");
   assert.match(rendered.text, /전국과 지역의 기준일이 달라요/);
   assert.match(rendered.html, /universe=KOREA_ALL&amp;complexId=42/);
   assert.doesNotMatch(rendered.text, /현재 시세|상위 [\d.]+%|(?:^|\s)0위(?:\s|$)/);
@@ -130,7 +133,7 @@ test("a regional-only saved apartment uses its selected public scope and never i
   const rendered = h.render(props(h, { nationalRows: [[999, 1, "다른 전국 단지"]] }));
   assert.equal(metric(rendered.html, "전국 공개 순위"), "공개 순위 미확인 불러온 공개 랭킹에서 확인하지 못했어요");
   assert.equal(metric(rendered.html, "송파구 공개 순위"), "2위 2026-07-03 기준");
-  assert.equal(metric(rendered.html, "단지 전체 추정 시가총액"), "9,000.0억원 2026-07-03 · 송파구 공표 기준");
+  assert.equal(metric(rendered.html, "단지 전체 추정 시가총액"), "9,000억 원 2026-07-03 · 송파구 공표 기준");
   assert.match(rendered.html, /universe=SGG_11710&amp;complexId=42/);
   assert.match(rendered.text, /지역 바로 위/);
   assert.match(rendered.text, /지역 바로 아래/);

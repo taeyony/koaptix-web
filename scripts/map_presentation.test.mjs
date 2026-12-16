@@ -4,10 +4,16 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 
+const city = { exports: {} };
+const citySource = readFileSync(new URL("../src/lib/koaptix/jeonnamGwangju.ts", import.meta.url), "utf8");
+const compiledCity = ts.transpileModule(citySource, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+});
+runInNewContext(compiledCity.outputText, { module: city, exports: city.exports });
 const module = { exports: {} };
 runInNewContext(ts.transpileModule(readFileSync(new URL("../src/lib/koaptix/mapPresentation.ts", import.meta.url), "utf8"), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-}).outputText, { module, exports: module.exports });
+}).outputText, { module, exports: module.exports, require(name) { assert.equal(name,"./jeonnamGwangju"); return city.exports; } });
 const { summarizeMapComparison, mapChangeLabel, getMapGeocodeQueries, groupMapProvinces, summarizePublishedMap, spreadMapLabels } = module.exports;
 const comparison = (delta, date = "2026-08-24") => ({ history_snapshot_date: date, market_cap_delta_7d: delta });
 

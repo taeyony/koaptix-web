@@ -13,6 +13,8 @@ function load(path, deps = {}) {
 }
 const share = load("src/lib/koaptix/complexShare.ts");
 const sorting = load("src/lib/koaptix/rankingPresentation.ts", { "./weeklyRankComparison": load("src/lib/koaptix/weeklyRankComparison.ts") });
+const formatters = load("src/lib/formatters.ts");
+const insights = {getInsights: () => [{slug:"example",modifiedAt:"2026-11-14"}], insightPath:a=>"/insights/"+a.slug};
 const universes = load("src/lib/koaptix/universes.ts");
 const identity = load("src/lib/koaptix/districtIdentity.ts");
 const fixture = { complex_id: 5037, apt_name_ko: "잠실엘스", rank_all: 2, market_cap_krw: 18915350000802, universe_code: "KOREA_ALL", snapshot_date: "2026-08-31", published_at: "2026-10-15T00:22:12Z" };
@@ -60,15 +62,15 @@ test("SEO uses the existing bounded public reader and rejects unavailable scopes
 test("reader failure produces no synthetic SEO metrics or sitemap complex entries", async () => {
   const pages = publicPages(async () => { throw new Error("unavailable"); });
   assert.equal(await pages.getPublicPageComplex("5037", "KOREA_ALL"), null);
-  const { default: sitemap } = load("src/app/sitemap.ts", { "../lib/koaptix/universes": universes, "../lib/koaptix/publicPageData": pages });
+  const { default: sitemap } = load("src/app/sitemap.ts", { "../lib/koaptix/insights":insights, "../lib/koaptix/universes": universes, "../lib/koaptix/publicPageData": pages });
   const entries = await sitemap();
-  assert.equal(entries.length, 2);
+  assert.deepEqual(Array.from(entries, e=>new URL(e.url).pathname), ["/","/play","/insights","/insights/example"]);
   assert.equal(entries.some(entry => entry.url.includes("/complex/")), false);
 });
 
 test("sitemap lists actual public IDs, not discovery/master or query permutations", async () => {
   const pages = publicPages(async code => code === "KOREA_ALL" ? [fixture, { ...fixture, complex_id: 999, rank_all: 1001 }] : []);
-  const { default: sitemap } = load("src/app/sitemap.ts", { "../lib/koaptix/universes": universes, "../lib/koaptix/publicPageData": pages });
+  const { default: sitemap } = load("src/app/sitemap.ts", { "../lib/koaptix/insights":insights, "../lib/koaptix/universes": universes, "../lib/koaptix/publicPageData": pages });
   const entries = await sitemap();
   assert.ok(entries.some(entry => entry.url === "https://www.koaptix.com/complex/5037" && entry.lastModified === fixture.published_at));
   assert.equal(entries.some(entry => entry.url.includes("999") || entry.url.includes("compare=")), false);
@@ -76,10 +78,14 @@ test("sitemap lists actual public IDs, not discovery/master or query permutation
 
 test("regional metadata keeps its scope and never labels a regional rank as national", async () => {
   const regional = { ...fixture, universe_code: "SGG_11710" };
-  const metadata = load("src/lib/koaptix/metadata.ts", { "./complexShare": share, "./publicPageData": { getPublicPageComplex: async () => regional, PUBLIC_SITE_ORIGIN: "https://www.koaptix.com", publicRegionLabel: () => "서울 송파구" } });
+  const pageData = publicPages(async () => [regional]);
+  assert.equal(pageData.publicRegionLabel("SGG_29155"), "광주광역시 남구");
+  const metadata = load("src/lib/koaptix/metadata.ts", { "../formatters":formatters, "./complexShare": share, "./publicPageData": { getPublicPageComplex: async () => regional, PUBLIC_SITE_ORIGIN: "https://www.koaptix.com", publicRegionLabel: pageData.publicRegionLabel } });
   const result = await metadata.buildComplexMetadata("5037", "SGG_11710");
   assert.match(result.description, /서울 송파구 공개 랭킹 2위/);
   assert.doesNotMatch(result.description, /전국 공개 랭킹/);
   assert.equal(result.alternates.canonical, "/complex/5037?universe=SGG_11710");
   assert.equal(result.openGraph.images[0].url, "/opengraph-image.jpg");
+  assert.match(result.openGraph.images[0].alt, /서울 송파구 공개 랭킹/);
+  assert.doesNotMatch(result.openGraph.images[0].alt, /전국/);
 });

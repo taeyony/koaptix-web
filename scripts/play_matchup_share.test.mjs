@@ -23,7 +23,10 @@ function loader(overrides = {}) {
     const code = ts.transpileModule(readFileSync(file, "utf8"), { compilerOptions: {
       target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true,
     } }).outputText;
-    runInNewContext(code, { module, exports: module.exports, URL, URLSearchParams, Request, Response, document: { body: {} }, require(name) {
+    runInNewContext(code, { module, exports: module.exports, URL, URLSearchParams, Request, Response, process: { env: {} }, document: { body: {} }, require(name) {
+      if (name === "next/navigation" && !overrides[name]) return {useRouter:()=>({push(){}})};
+      if (name === "server-only") return {};
+      if (name.endsWith(".json")) return JSON.parse(readFileSync(path.resolve(path.dirname(file),name),"utf8"));
       if (overrides[name]) return overrides[name];
       if (name === "next/link") return { __esModule: true, default: ({ href, children, prefetch, ...props }) => React.createElement("a", { href, ...props }, children) };
       if (!name.startsWith(".")) return require(name);
@@ -36,7 +39,7 @@ function loader(overrides = {}) {
   return load;
 }
 const load = loader();
-const { getComparisonFacts, getMatchupSelectionPath, getComparisonStartPath, publicRankScopeLabel, comparisonScopeLabel } = load(lib("comparisonFacts.ts"));
+const { getComparisonFacts, getMatchupSelectionPath, getComparisonStartPath, publicRankScopeLabel } = load(lib("comparisonFacts.ts"));
 const publication = {
   generation_id: "733d03e6-e029-449b-a748-26c4b032df05", publication_version: 2,
   publication_event_id: "90f8bd8d-9a97-44df-834c-8c23c4077d40", published_at: "2026-10-15T00:22:12.07608+00:00",
@@ -48,7 +51,7 @@ const right = { ...publication, complex_id: 5037, apt_name_ko: "잠실엘스", r
 test("share facts retain exact public date, ranks and subtraction with no weekly-return claim", () => {
   const facts = getComparisonFacts([left, right]);
   assert.equal(facts.differenceKrw, 7_000_000_000_000);
-  assert.match(facts.differenceLabel, /헬리오시티.*7(?:\.00)?조원 더 커요/);
+  assert.match(facts.differenceLabel, /헬리오시티.*7(?:\.00)?조\s*원 더 커요/);
   assert.match(facts.summary, /2026-08-31 기준/);
   assert.match(facts.summary, /잠실엘스: 공개 2위/);
   assert.doesNotMatch(facts.summary, /상승|수익률|LIVE|저평가/);
@@ -76,8 +79,7 @@ test("existing client aliases and regional labels use their own publication rath
   assert.equal(facts.publication.snapshot_date, "2026-07-03");
   assert.match(facts.scopeLabel, /광주.*광산구/);
   assert.equal(facts.left.rank, 2);
-  for (const [code, label] of [["SGG_29155", "광주 남구"], ["SGG_51820", "강원 고성군"], ["SGG_11710", "서울 송파구"], ["SGG_52113", "전북 전주시 덕진구"]]) {
-    assert.equal(comparisonScopeLabel(code), label);
+  for (const [code, label] of [["SGG_29155", "광주광역시 남구"], ["SGG_51820", "강원 고성군"], ["SGG_11710", "서울 송파구"], ["SGG_52113", "전북 전주시 덕진구"]]) {
     assert.equal(publicRankScopeLabel(code), `${label} 공개 순위`);
     const pair = [left, right].map(row => ({ ...row, universe_code: code }));
     assert.equal(getComparisonFacts(pair).scopeLabel, label);
@@ -131,7 +133,7 @@ test("comparison sheet preserves the anchor through replacement/removal, rejects
   const file = path.join(root, "src/components/home/ComparisonSheet.tsx");
   // The portal target is evaluated only at render time in the VM.
   const component = scoped(file).default;
-  const props = () => ({ open: true, items: selected, universeCode: "KOREA_ALL",
+  const props = () => ({ open: true, items: selected, publishedItems: [a, b, c], universeCode: "KOREA_ALL",
     onClose: () => { closed = true; }, onClear: () => { selected = []; },
     onRemoveItem: item => { selected = selected.filter(row => row !== item); },
     onChangeItems: next => { selected = next; } });
@@ -217,11 +219,12 @@ function nodes(tree) {
   if (Array.isArray(tree)) return tree.flatMap(nodes);
   return tree && typeof tree === "object" && tree.props ? [tree, ...nodes(tree.props.children)] : [];
 }
-test("standalone details route missing household metadata to the existing scoped detail without inventing a count", async () => {
+test("standalone detail shows an unknown household count and the exact ranking date, then shows the verified count", async () => {
   let row = { ...left, universe_code: "GWANGJU_ALL", snapshot_date: "2026-07-03", household_count: null };
   const scoped = loader({
     "next/navigation": { notFound() { throw new Error("unexpected notFound"); } },
-    [lib("publicPageData")]: { getPublicPageComplex: async () => row, publicRegionLabel: comparisonScopeLabel },
+    [lib("publicPageData")]: { getPublicPageComplexResult: async () => ({status:"ready",row}), publicRegionLabel: () => "광주" },
+    [lib("complexFacts.server")]: { getLocalSaleSnapshot:()=>null, getLocalComplexFacts:()=>null, getPublishedFactsRank:()=>undefined },
     [lib("metadata")]: { buildComplexMetadata() {} },
     [path.join(root, "src/components/home/FormulaExplainer")]: { __esModule: true, default: () => null },
     [path.join(root, "src/components/home/ThemeToggle")]: { ThemeToggle: () => null },
@@ -230,13 +233,12 @@ test("standalone details route missing household metadata to the existing scoped
   const Page = scoped(path.join(root, "src/app/complex/[id]/page.tsx")).default;
   const render = () => Page({ params: Promise.resolve({ id: "5084" }), searchParams: Promise.resolve({ universe: "GWANGJU_ALL" }) });
   const tree = await render();
-  const fallback = nodes(tree).find(node => node.props["aria-label"] === "세대수 상세 정보에서 확인");
-  assert.equal(fallback.props.href, "/ranking?universe=GWANGJU_ALL&complexId=5084");
-  assert.equal(nodes(tree).filter(node => node.type === "time").every(node => node.props.dateTime === "2026-07-03"), true);
+  const households = view => nodes(view).find(node => node.type === "div" && nodes(node.props.children)[0]?.type === "dt" && nodes(node.props.children)[0].props.children === "세대수");
+  assert.equal(nodes(households(tree)).find(node => node.type === "dd").props.children, "확인 중");
+  assert.ok(nodes(tree).some(node => node.type === "time" && node.props.dateTime === "2026-07-03"));
   row = { ...row, household_count: 403 };
   const populated = await render();
-  assert.equal(nodes(populated).some(node => node.props["aria-label"] === "세대수 상세 정보에서 확인"), false);
-  assert.equal(nodes(populated).some(node => node.type === "dd" && node.props.children === "403세대"), true);
+  assert.equal(nodes(households(populated)).find(node => node.type === "dd").props.children, "403세대");
 });
 test("matchup UI selects two distinct IDs, clears selections on scope change and keeps unique search IDs", () => {
   const state = [];
@@ -250,7 +252,7 @@ test("matchup UI selects two distinct IDs, clears selections on scope change and
   const render = () => { index = 0; return PlayMatchup(); };
   let tree = render();
   const options = nodes(tree).filter(node => node.type === "option");
-  assert.equal(options.find(node => node.props.value === "SGG_29155").props.children, "광주 남구");
+  assert.equal(options.find(node => node.props.value === "SGG_29155").props.children, "광주광역시 남구");
   assert.equal(options.find(node => node.props.value === "SGG_51820").props.children, "강원 고성군");
   let searches = nodes(tree).filter(node => node.type === FakeSearch);
   assert.deepEqual(searches.map(node => node.props.inputId), ["play-matchup-0", "play-matchup-1"]);
@@ -277,8 +279,11 @@ test("reused search exposes selectable public results only in its selected scope
   const foreign = { ...current, complexId: "170015", name: "지역 전용 단지", universeCode: "SGG_29200" };
   function searchHarness() {
     let index = 0;
-    const state = ["헬리오", false, false, 0, { status: "ready", payload: { localItems: [current], globalItems: [foreign] }, message: null }, { above: false, maxHeight: 384, top: 0, bottom: 0 }];
-    const scoped = loader({ react: { ...React, useEffect() {}, useMemo: calculate => calculate(), useRef: value => ({ current: value }),
+    const state = [false, false, null, 0, null, { status: "ready", payload: { localItems: [current], globalItems: [foreign] }, message: null }, { above: false, maxHeight: 384, top: 0, bottom: 0 }];
+    const scoped = loader({
+      [path.join(root, "src/components/home/PublicationAutoRefresh")]: {usePublicationRefreshKey: () => null},
+      [path.join(root, "src/hooks/useReleaseState")]: {useReleaseState: (key, initial) => [key.endsWith(":mode") || key.endsWith(":region") ? initial : "헬리오", () => {}]},
+      react: { ...React, useEffect() {}, useLayoutEffect() {}, useMemo: calculate => calculate(), useRef: value => ({ current: value }),
       useState(initial) { const n = index++; return [n in state ? state[n] : initial, value => { state[n] = typeof value === "function" ? value(state[n]) : value; }]; } },
       [path.join(root, "src/components/home/CommandPalette")]: { readCurrentSearchClarificationResult() {} },
       [path.join(root, "src/components/home/SearchProgress")]: { SearchProgress: () => null },

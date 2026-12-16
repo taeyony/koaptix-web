@@ -11,7 +11,9 @@ export type LatestSaleDay = {
 };
 
 const numbers = new Intl.NumberFormat("ko-KR");
-export const VERIFIED_SALES_AS_OF = "2026-11-14";
+export const ARCHIVED_SALES_AS_OF = "2026-11-14";
+export const PREVIOUS_VALUATION_AS_OF = "2026-11-14";
+export const VERIFIED_SALES_AS_OF = ARCHIVED_SALES_AS_OF;
 export const FACTS_SALES_PAGE_SIZE = 25;
 
 export function formatSaleAmount(manwon: number) {

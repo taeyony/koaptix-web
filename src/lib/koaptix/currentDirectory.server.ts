@@ -41,6 +41,6 @@ export async function getCurrentDirectory() {
         throw error;
       }) };
     }
-    return { date: edition.snapshot_date, rows: await cached.rows };
+    return { edition, date: edition.snapshot_date, rows: await cached.rows };
   } catch { return null; }
 }

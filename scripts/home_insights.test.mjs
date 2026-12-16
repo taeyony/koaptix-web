@@ -47,11 +47,11 @@ const text = html => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 test("one insights region contains the counts and movers with an explicit complete denominator", () => {
   const html = render([item(1, 1, 2), item(2, 2, 1), item(3, 3, 3), item(4, null, null, { rankMovement: "NEW" })]);
   assert.equal((html.match(/id="insights"/g) || []).length, 1);
-  assert.match(text(html), /전체 4개 = 비교 가능 3개 \+ 비교 자료 없음 1개/);
+  assert.match(text(html), /표시한 단지 4개 = 비교 가능 3개 \+ 비교 자료 없음 1개/);
   assert.match(text(html), /지난 기록에 순위 없음 1개 · 기타 비교 미확인 0개/);
   assert.match(html, /movement=up&amp;sort=rank-up/);
   assert.match(html, /movement=down&amp;sort=rank-down/);
-  assert.match(html, /공통 3개 내 2위 → 1위/);
+  assert.match(html, /지난주 2위 → 이번 주 1위 \(같은 단지끼리 비교\)/);
   assert.doesNotMatch(html, /5,000|sort=cap-up/);
 });
 
@@ -96,5 +96,5 @@ test("missing capital evidence stays unknown while the actual comparison dates r
   const value = text(render([item(1, 1, 2)]));
   assert.match(value, /2026-08-24 → 2026-08-31/);
   assert.match(value, /시총 증감은 비교 자료 확인 중/);
-  assert.doesNotMatch(value, /시총 상승 ▲ 0개|이번 주/);
+  assert.doesNotMatch(value, /시총 상승 ▲ 0개|이번 주 시총 상승/);
 });

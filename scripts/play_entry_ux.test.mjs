@@ -19,11 +19,18 @@ function load(source, dependencies = {}) {
   return module.exports;
 }
 const universes = load(read("src/lib/koaptix/universes.ts"));
+const choices = load(read("src/lib/koaptix/regionChoices.ts"), {
+  "./universes": universes,
+  "./districtIdentity": load(read("src/lib/koaptix/districtIdentity.ts")),
+  "./jeonnamGwangju": load(read("src/lib/koaptix/jeonnamGwangju.ts")),
+  "./regionComplexDirectory": load(read("src/lib/koaptix/regionComplexDirectory.ts")),
+});
 const complexShare = load(read("src/lib/koaptix/complexShare.ts"));
 function HomeV2Search() { return null; }
 function Link() { return null; }
 function pageWith(reader) {
   return load(read("src/app/play/page.tsx"), {
+    "../../lib/koaptix/regionChoices": choices,
     react: React, "react/jsx-runtime": jsxRuntime,
     "next/link": { default: Link },
     "../../components/home/v2/HomeV2Search": { HomeV2Search },
@@ -49,29 +56,26 @@ function text(root) {
   return typeof root === "string" || typeof root === "number" ? String(root) : "";
 }
 
-test("search guides and all service-exposed macro regions render independently of TOP 5", () => {
-  const tree = pageWith(() => { throw new Error("Preview must not block the shell"); })();
-  assert.equal(typeof tree.then, "undefined");
+test("search guides and all service-exposed macro regions are available when TOP 5 fails", async () => {
+  const tree = await pageWith(() => { throw new Error("Preview must not block the shell"); })();
   const search = nodes(tree).find((node) => node.type === HomeV2Search);
   assert.deepEqual(Array.from(search.props.examples, (example) => example.query ?? example.name),
     ["헬리오시티", "현진에버빌1단지", "반포동", "수완"]);
-  const navigation = nodes(tree).find((node) => node.props["aria-label"] === "지역별 공개 랭킹");
+  const navigation = nodes(tree).find((node) => node.props["aria-label"] === "지역별 전체 단지");
   const hrefs = nodes(navigation).filter((node) => node.type === Link).map((node) => node.props.href);
-  const expected = universes.getRankingUniverseRegistry()
-    .filter((region) => region.scope === "MACRO" && region.code !== "KOREA_ALL")
-    .map((region) => `/ranking?universe=${region.code}`);
-  assert.equal(hrefs.length, 17);
-  assert.deepEqual(hrefs, Array.from(expected));
-  assert.equal(new Set(hrefs).size, 17);
+  const separate = universes.getRankingUniverseRegistry()
+    .filter(region => region.scope === "MACRO" && !["KOREA_ALL", "GWANGJU_ALL", "JEONNAM_ALL"].includes(region.code))
+    .map(region => "/regions/complexes?universe=" + region.code);
+  const expected = [...separate, "/regions/complexes?universe=JEONNAM_GWANGJU"];
+  assert.equal(hrefs.length, 16);
+  assert.deepEqual(hrefs.toSorted(), expected.toSorted());
 });
 
 test("pending preview uses the existing bounded reader and preserves its actual dates, ranks and values", async () => {
   let resolvePreview;
   const calls = [];
   const pendingRows = new Promise((resolve) => { resolvePreview = resolve; });
-  const tree = pageWith((...args) => { calls.push(args); return pendingRows; })();
-  const preview = nodes(tree).find((node) => node.type?.name === "PlayRankingPreview");
-  const pending = preview.type();
+  const pending = pageWith((...args) => { calls.push(args); return pendingRows; })();
   assert.equal(calls.length, 1);
   assert.equal(calls[0][0], "KOREA_ALL");
   assert.equal(calls[0][1], 5);
@@ -81,7 +85,7 @@ test("pending preview uses the existing bounded reader and preserves its actual 
     market_cap_krw: 1234567890 + i, snapshot_date: "2026-08-31",
   }));
   resolvePreview(rows);
-  const ready = await pending;
+  const ready = nodes(await pending).find(node => node.props["data-testid"] === "play-top-preview");
   assert.equal(ready.props["data-state"], "ready");
   const contents = nodes(ready);
   assert.deepEqual(contents.filter((node) => node.type === Link && node.props.href.startsWith("/complex/")).map((node) => node.props.href),
@@ -92,9 +96,8 @@ test("pending preview uses the existing bounded reader and preserves its actual 
 });
 
 test("preview failures show an explicit manual retry without invented rankings or a lost search entry", async () => {
-  const tree = pageWith(async () => { throw new Error("Unavailable"); })();
-  const preview = nodes(tree).find((node) => node.type?.name === "PlayRankingPreview");
-  const failed = await preview.type();
+  const tree = await pageWith(async () => { throw new Error("Unavailable"); })();
+  const failed = nodes(tree).find(node => node.props["data-testid"] === "play-top-preview");
   assert.equal(failed.props["data-state"], "unavailable");
   assert.equal(nodes(failed).filter((node) => node.type === Link).length, 0);
   assert.equal(nodes(failed).find((node) => node.type === "a").props.href, "/play#play-top-title");

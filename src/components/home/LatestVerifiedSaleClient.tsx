@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import type { LatestSaleDay } from "../../lib/koaptix/salePresentation";
 import { LatestVerifiedSale } from "./LatestVerifiedSale";
 
-type Result = {complexId: string; latestSale: LatestSaleDay | null; status?: "error"};
+type Result = {confirmedOnly?: boolean; asOf?: string; complexId: string; latestSale: LatestSaleDay | null; status?: "error"};
 
 export function LatestVerifiedSaleClient({complexId}: {complexId: string}) {
   const [result, setResult] = useState<Result | null>(null);
@@ -18,7 +18,7 @@ export function LatestVerifiedSaleClient({complexId}: {complexId: string}) {
         if (!response.ok) throw new Error("Sale summary unavailable");
         const payload: Result = await response.json();
         if (payload.complexId !== complexId) throw new Error("Sale summary identity mismatch");
-        if (active) setResult({complexId, latestSale: payload.latestSale});
+        if (active) setResult({complexId, latestSale: payload.latestSale, asOf: payload.asOf, confirmedOnly: payload.confirmedOnly});
       } catch {
         if (active) setResult({complexId, latestSale: null, status: "error"});
       } finally {
@@ -33,5 +33,5 @@ export function LatestVerifiedSaleClient({complexId}: {complexId: string}) {
     };
   }, [complexId]);
   const current = result?.complexId === complexId ? result : null;
-  return <LatestVerifiedSale complexId={complexId} sale={current?.latestSale ?? null} status={current ? current.status : "loading"} showAreaComparisonLink />;
+  return <LatestVerifiedSale complexId={complexId} asOf={current?.asOf} confirmedOnly={current?.confirmedOnly} sale={current?.latestSale ?? null} status={current ? current.status : "loading"} showAreaComparisonLink />;
 }

@@ -7,6 +7,7 @@ const isProd = process.env.NODE_ENV === "production";
 const loadBuildModule = createRequire(process.cwd() + "/next.config.ts");
 
 const nextConfig: NextConfig = {
+  outputFileTracingIncludes: { "/complex/**": ["./src/lib/koaptix/data/weekly-sales/records/*.bin"], "/api/complex-sale": ["./src/lib/koaptix/data/weekly-sales/records/*.bin"] },
   typescript: {
     tsconfigPath: isProd ? "tsconfig.build.json" : "tsconfig.json",
   },

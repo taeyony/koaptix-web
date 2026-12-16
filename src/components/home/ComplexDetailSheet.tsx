@@ -1,5 +1,5 @@
 "use client";
-import { detailRankLabel } from "../../lib/koaptix/detailPublication";
+import { calculationScope, detailRankLabel } from "../../lib/koaptix/detailPublication";
 import { PriceOrigin } from "./PriceOrigin";
 import { useReleaseState } from "../../hooks/useReleaseState";
 import { formatMarketCapKrw } from "../../lib/formatters";
@@ -32,6 +32,7 @@ import { publicComplexName } from "../../lib/koaptix/rankingPresentation";
 import { publicDetailMetrics } from "../../lib/koaptix/complexDetail";
 import { getPhaseHouseholdDisplay, phaseHouseholdSource } from "../../lib/koaptix/phaseHouseholdDisplay";
 import { MyHomeActions } from "./MyHomeActions";
+import { EstimateSummary } from "../EstimateSummary";
 import { TradeFrequencyView } from "../TradeFrequencyView";
 import { useSheetFrequency } from "./useSheetFrequency";
 import { LatestVerifiedSaleClient } from "./LatestVerifiedSaleClient";
@@ -436,7 +437,9 @@ function OpenComplexDetailSheet({
   // 🚨 마운트가 완료되었는지, 그리고 open과 item이 있는지 확인! (없으면 렌더링 X)
   if (!isMounted || !open) return null;
 
-  if (!item && !detail) {
+  const review = sheetFacts?.review;
+  const estimate = sheetFacts?.estimate;
+  if ((!item && !detail) || review || estimate) {
     if (!activeComplexId) return null;
 
     const emptyContent = (
@@ -464,7 +467,7 @@ function OpenComplexDetailSheet({
                     단지 상세 정보
                   </p>
                   <h3 id="complex-detail-title" className="mt-1 truncate text-xl font-semibold tracking-heading sm:text-2xl">
-                    {sheetFacts?.name || (error ? "상세 정보를 불러오지 못했어요" : "단지 정보를 불러오고 있어요")}
+                    {review || estimate?.name || sheetFacts?.name || (error ? "상세 정보를 불러오지 못했어요" : "단지 정보를 불러오고 있어요")}
                   </h3>
                 </div>
 
@@ -480,9 +483,11 @@ function OpenComplexDetailSheet({
             </div>
 
             <div data-release-scroll={detailKey} className="min-h-0 overflow-y-auto px-4 pb-6 pt-4 sm:px-5">
+              {review && <p className="my-4 text-xl font-semibold" data-testid="rental-review">임대 세대 확인 중</p>}
+              {estimate && <EstimateSummary row={estimate} />}
               <TradeFrequencyView record={sheetFacts?.frequency ?? null} />
             {activeComplexId && <LatestVerifiedSaleClient complexId={activeComplexId} />}
-              {error ? (
+              {review || estimate ? <PeriodAreaChart key={activeComplexId} complexId={String(activeComplexId)} /> : error ? (
                 <div className="rounded-2xl border border-rose-400/20 bg-rose-400/10 px-4 py-4 text-sm text-rose-200">
                   {error}
                 </div>
@@ -690,7 +695,7 @@ function OpenComplexDetailSheet({
               />
               <Metric label="공표 시가총액" value={formatMarketCapKrw(marketCap)} origin={marketCap > 0 && (item || detail) ? <PriceOrigin row={(item ?? detail)!} /> : null}
                 date={snapshotDate}
-                note={phase?.publishedScope ? `당시 시총 계산 세대수 · ${phase.publishedScope}` : undefined} />
+                note={calculationScope(detail?.householdCount, detail?.valuedHouseholds) ?? (phase?.publishedScope ? `당시 시총 계산 세대수 · ${phase.publishedScope}` : undefined)} />
               <Metric label="세대수" value={householdCount ? formatPlainNumber(householdCount)+"세대" : "확인 중"} />
               {fresh && <Metric
                 label={usesCommonComparison ? "공통 단지 순위 변화" : "공표 순위 차이"}

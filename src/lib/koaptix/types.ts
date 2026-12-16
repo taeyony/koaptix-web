@@ -49,6 +49,7 @@ export type DbLatestRankBoardRow =
   legal_dong_name: string | null;
 
   household_count?: NullableNumberLike;
+  total_household_count?: NullableNumberLike;
   build_year?: NullableNumberLike;
 
   universe_code: string;
@@ -80,6 +81,7 @@ export type DbComplexDetailSheetBaseRow = {
   sigungu_name: string | null;
   legal_dong_name: string | null;
   household_count: number | null;
+  valued_households?: number | null;
   approval_year: number | null;
   building_count: number | null;
   parking_count: number | null;
@@ -123,6 +125,7 @@ export type DiscoveryWarning =
   | "ELIGIBILITY_OR_RANK_GAP";
 
 export type DiscoveryCandidate = {
+  estimatedCoverage?: number;
   saleSummary?: {date:string; low:number; high:number};
   nationalRankNote?: string;
   discoveryId: string;
@@ -281,6 +284,7 @@ export type ComplexDetail = import("./priceProvenance").PriceProvenance & {
   locationLabel: string;
 
   householdCount: number | null;
+  valuedHouseholds?: number | null;
   approvalYear: number | null;
   ageYears: number | null;
   buildingCount: number | null;

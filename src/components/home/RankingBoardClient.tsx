@@ -1507,7 +1507,7 @@ export function RankingBoardClient({
         </div>
         <div className="mt-2">
           {hits.map(candidate => (
-            <ComplexFactsLink key={candidate.complexId} id={candidate.complexId} name={candidate.displayName} location={candidate.regionLabel} hasSales={candidate.evidenceFlags.hasTradeClean} testId="ranking-discovery-candidate" />
+            <ComplexFactsLink key={candidate.complexId} id={candidate.complexId} name={candidate.displayName} location={candidate.regionLabel} summary={candidate.estimatedCoverage !== undefined ? candidate : undefined} hasSales={candidate.evidenceFlags.hasTradeClean} testId="ranking-discovery-candidate" />
           ))}
         </div>
         {(activeSearch?.hasMore || visibleDiscoveryCandidates.length > RANKING_DISCOVERY_SEARCH_LIMIT) &&

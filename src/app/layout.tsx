@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { HomeV2Navigation } from "../components/home/v2/HomeV2Navigation";
 import "../components/home/v3/home.css";
 import { Suspense, type ReactNode } from "react";
@@ -34,12 +35,12 @@ export default function RootLayout({
         <link rel="preload" href="/fonts/pretendard/PretendardVariable.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
       </head>
       <body data-koaptix-release={process.env.NEXT_PUBLIC_KOAPTIX_RELEASE}>
-        <Suspense fallback={<nav aria-label="주요 메뉴"><a href="/">KOAPTIX 홈</a> · <a href="/ranking">랭킹</a></nav>}><HomeV2Navigation /></Suspense>
+        <Suspense fallback={<nav aria-label="주요 메뉴"><Link prefetch={false} href="/">KOAPTIX 홈</Link> · <Link prefetch={false} href="/ranking">랭킹</Link></nav>}><HomeV2Navigation /></Suspense>
         <LimitedBetaNotice />
         <SiteUpdateNotice />
         <PublicationAutoRefresh>{children}</PublicationAutoRefresh>
         <nav aria-label="개인정보 안내" className="border-t border-[var(--ko-border)] bg-surface px-5 py-2 text-center">
-          <a href="/privacy" className="inline-flex min-h-11 items-center text-sm font-semibold text-ink underline underline-offset-4">개인정보 처리방침</a>
+          <Link prefetch={false} href="/privacy" className="inline-flex min-h-11 items-center text-sm font-semibold text-ink underline underline-offset-4">개인정보 처리방침</Link>
         </nav>
       </body>
     </html>

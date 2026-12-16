@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { getLatestRankBoard } from "./queries";
 import { getUniverseLabel, resolveUniverseRequest } from "./universes";
-import { resolveSidoFromUniverseCode } from "./districtIdentity";
+import { qualifyDistrictLabel, resolveSidoFromUniverseCode } from "./districtIdentity";
 import type { DbLatestRankBoardWeeklyRow } from "./types";
 import { getComparisonFacts } from "./comparisonFacts";
 
@@ -11,7 +11,7 @@ export function publicRegionLabel(code: string) {
   const label = getUniverseLabel(code);
   const sido = resolveSidoFromUniverseCode(code);
   return code.startsWith("SGG_") && sido
-    ? `${getUniverseLabel(sido).replace(/\s*전체$/, "")} ${label}` : label;
+    ? qualifyDistrictLabel(label, getUniverseLabel(sido).replace(/\s*전체$/, "")) : label;
 }
 
 export function isPublicPageRow(row: DbLatestRankBoardWeeklyRow) {

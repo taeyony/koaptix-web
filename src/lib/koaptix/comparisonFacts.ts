@@ -1,6 +1,6 @@
 import { requireUniformUniverseServicePublication, type KoaptixPublicationSelectionIdentity } from "./currentness";
 import { buildComparisonSharePath, isComparisonDate, parseComparisonIds } from "./complexShare";
-import { resolveSidoFromUniverseCode } from "./districtIdentity";
+import { qualifyDistrictLabel, resolveSidoFromUniverseCode } from "./districtIdentity";
 import { publicComplexName } from "./rankingPresentation";
 import { getUniverseLabel, resolveUniverseRequest } from "./universes";
 import { formatKrwCompact } from "../formatters";
@@ -73,7 +73,8 @@ export function publicRankScopeLabel(code?: string | null): string {
   if (code === "KOREA_ALL") return "전국 공개 순위";
   const province = resolveSidoFromUniverseCode(code);
   const label = getUniverseLabel(code).replace(/\s*전체$/, "");
-  return `${code.startsWith("SGG_") && province ? `${getUniverseLabel(province).replace(/\s*전체$/, "")} ` : ""}${label} 공개 순위`;
+  const parent = code.startsWith("SGG_") && province ? getUniverseLabel(province).replace(/\s*전체$/, "") : "";
+  return `${qualifyDistrictLabel(label, parent)} 공개 순위`;
 }
 
 /** Only describe two actual rows of the same public publication. */
@@ -86,7 +87,7 @@ export function getComparisonFacts(values: readonly unknown[]): ComparisonFacts 
     const [left, right] = rows;
     const scope = getUniverseLabel(publication.universe_code);
     const province = resolveSidoFromUniverseCode(publication.universe_code);
-    const scopeLabel = publication.universe_code.startsWith("SGG_") && province ? `${getUniverseLabel(province).replace(/\s*전체$/, "")} ${scope}` : scope;
+    const scopeLabel = publication.universe_code.startsWith("SGG_") && province ? qualifyDistrictLabel(scope, getUniverseLabel(province).replace(/\s*전체$/, "")) : scope;
     const differenceKrw = Math.abs(left.marketCapKrw - right.marketCapKrw);
     const larger = left.marketCapKrw > right.marketCapKrw ? left : right;
     const differenceLabel = differenceKrw === 0 ? "두 단지의 추정 시가총액이 같아요." : `${larger.name}의 추정 시총이 ${formatKrwCompact(differenceKrw)} 더 커요.`;

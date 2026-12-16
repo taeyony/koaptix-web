@@ -256,3 +256,7 @@ export function matchesStructuredDistrict(
 
   return rowSido === selectedSido;
 }
+
+export function qualifyDistrictLabel(label: string, province: string): string {
+  return province && !label.startsWith(province) ? province + " " + label : label;
+}

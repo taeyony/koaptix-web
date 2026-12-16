@@ -1,7 +1,7 @@
 import { SPECIAL_CITY, isRegionalBoard } from "./jeonnamGwangju";
 import { INTEGRATED_DIRECTORY_SCOPE } from "./regionComplexDirectory";
 import { getUniverseLabel } from "./universes";
-import { resolveSidoFromUniverseCode } from "./districtIdentity";
+import { qualifyDistrictLabel, resolveSidoFromUniverseCode } from "./districtIdentity";
 
 export function regionChoices(options: readonly {code:string; label:string}[], selected?:string) {
   const choices: {code:string;label:string}[] = [];
@@ -14,7 +14,7 @@ export function regionChoices(options: readonly {code:string; label:string}[], s
     }
     const province = option.code.startsWith("SGG_") ? resolveSidoFromUniverseCode(option.code) : null;
     const parent = province ? getUniverseLabel(province).replace(/\s*전체$/, "") : "";
-    choices.push({...option,label: parent && !option.label.startsWith(parent) ? parent+" "+option.label : option.label});
+    choices.push({...option,label: qualifyDistrictLabel(option.label, parent)});
   }
   return choices;
 }

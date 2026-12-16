@@ -1,3 +1,4 @@
+import { findEstimate } from "../../../lib/koaptix/estimatedPublication.server";
 import { getCurrentDirectory } from "../../../lib/koaptix/currentDirectory.server";
 import { regionChoices } from "../../../lib/koaptix/regionChoices";
 import type { Metadata } from "next";
@@ -60,15 +61,16 @@ export default async function RegionalComplexDirectory({searchParams}: {searchPa
       </select></div>
       <button className={submit}>찾기</button>
     </form>
+    {filters.q && <Link href={"/ranking/estimates?"+new URLSearchParams({q:filters.q})} className="mt-3 inline-block text-control text-accent">별도 추정 목록에서 검색</Link>}
     <p role="status" className="mt-5 border-t border-[var(--ko-border)] pt-4 text-sm text-muted">검색 결과 {number.format(data.foundCount)}곳{(selected || byAmount) &&
       <> · {selected ? selected.date + " " + selected.basis : "최근 산정 금액"} 확인 {number.format(data.pricedCount)}곳{data.partialCount > 0 && <> (일부 세대 소계 {number.format(data.partialCount)}곳 포함)</>} · 미확인 {number.format(data.foundCount-data.pricedCount)}곳</>}</p>
     {byAmount ? <p className="mt-1 text-sm text-muted">{selected ? "선택한 기준일의 금액이 큰 순서예요." : "단지마다 최근 금액의 기준일이 달라요. 같은 날짜끼리 보려면 기준일을 골라 주세요."} 일부 세대만 계산한 곳은 ‘참고 소계’로 표시해요.</p> :
       selected && <p className="mt-1 text-sm text-muted">{selected.basis === "당시 공표 시총" ? "그날의 전국·권역 공표 자료에서 확인된 단지부터 금액순으로 표시합니다." : "같은 날짜에 검산된 단지부터 참고 시총순으로 표시합니다."} 공식 공표 순위는 별도로 유지됩니다.</p>}
     <ul aria-label="찾아본 단지" className="divide-y divide-[var(--ko-border)]">
-      {data.rows.map(row=><li key={row.id}><a href={row.href} data-complex-id={row.id} className="flex min-h-16 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3 hover:text-accent">
-        <span><strong>{row.name}</strong><span className="block text-sm text-muted">{row.location}{row.publishedDate && <> · 권역 공표 상세 · {row.publishedDate} 기준</>}</span></span>
+      {data.rows.map(row=>{const estimate=findEstimate(row.id,current?.edition);return <li key={row.id}><a href={estimate ? "/complex/"+row.id : row.href} data-complex-id={row.id} className="flex min-h-16 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3 hover:text-accent">
+        <span><strong>{row.name}</strong>{estimate && <span className="ml-2 rounded border border-[var(--ko-border)] px-2 text-caption text-accent">별도 추정 · {estimate.coverage.toLocaleString("ko-KR",{maximumFractionDigits:2})}% 가격 확인</span>}<span className="block text-sm text-muted">{row.location}{row.publishedDate && <> · 권역 공표 상세 · {row.publishedDate} 기준</>}</span></span>
         <span className="flex items-center gap-2 text-sm"><span>{row.amount !== null && row.date ? <><strong>{row.basis} <data value={row.amount} title={number.format(row.amount)+"원"}>{formatKrwCompact(row.amount)}</data></strong><time dateTime={row.date} className="block text-muted">{row.date} 기준</time></> : row.partial ? <SubtotalValue row={row.partial}/> : (selected?.basis ?? "시총")+" 미확인"}</span><span aria-hidden="true">↗</span></span>
-      </a></li>)}
+      </a></li>})}
     </ul>
     {!data.rows.length && <p className="py-4">선택한 지역에서 일치하는 단지를 찾지 못했습니다. 동네나 단지명을 바꿔 검색해 보세요.</p>}
     {data.pages > 1 && <nav aria-label="단지 목록 페이지" className="mt-4 flex items-center justify-between gap-4 border-t border-[var(--ko-border)] pt-3">

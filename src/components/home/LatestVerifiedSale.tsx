@@ -1,21 +1,24 @@
-import { formatSaleAmount, VERIFIED_SALES_AS_OF, type LatestSaleDay } from "../../lib/koaptix/salePresentation";
+import { formatSaleAmount, ARCHIVED_SALES_AS_OF, type LatestSaleDay } from "../../lib/koaptix/salePresentation";
 
 type Props = {
   complexId: string;
+  asOf?: string;
+  confirmedOnly?: boolean;
   sale: LatestSaleDay | null;
   status?: "loading" | "error";
   historyHref?: string | null;
   showAreaComparisonLink?: boolean;
 };
 
-export function LatestVerifiedSale({complexId, sale, status, historyHref = `/complex/${encodeURIComponent(complexId)}/facts#sales-heading`, showAreaComparisonLink = false}: Props) {
+export function LatestVerifiedSale({complexId, sale, confirmedOnly, asOf = ARCHIVED_SALES_AS_OF, status, historyHref = `/complex/${encodeURIComponent(complexId)}/facts#sales-heading`, showAreaComparisonLink = false}: Props) {
   const amount = sale ? formatSaleAmount(sale.minPriceManwon) +
     (sale.minPriceManwon !== sale.maxPriceManwon ? " ~ " + formatSaleAmount(sale.maxPriceManwon) : "") : null;
   return <section aria-label="최근 확인된 매매" className="my-4 rounded-2xl border border-[var(--ko-border)] bg-surface px-4 py-3 sm:px-5">
     <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
       <h3 className="text-control font-semibold text-ink">최근 확인된 매매</h3>
-      <span className="text-caption text-muted">신고자료 기준 {VERIFIED_SALES_AS_OF}</span>
+      <span className="text-caption text-muted">신고자료 기준 {asOf}</span>
     </div>
+    {confirmedOnly && <p className="mt-2 text-sm text-muted">확인된 거래만 표시</p>}
     {sale ? <>
       <p className="mt-2 text-xl font-bold tabular-nums text-ink">{amount}</p>
       <p className="mt-1 text-control text-muted">

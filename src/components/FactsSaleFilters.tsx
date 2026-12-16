@@ -14,6 +14,7 @@ export function FactsSalePages({ id, page, last, area, homeVisit }: {
   const current = useSearchParams();
   function salesPageHref(target: number) {
     const query = new URLSearchParams();
+    if (current.get("salesEdition") === "archive") query.set("salesEdition", "archive");
     if (area) query.set("area", area);
     if (target > 1) query.set("page", String(target));
     if (homeVisit) query.set("homeVisit", homeVisit);

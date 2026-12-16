@@ -25,7 +25,7 @@ test("population shrink cannot turn every common-cohort movement into a rise", (
   assert.deepEqual(Array.from(result.comparisons.values(), x => x.delta), [1, -1, 0]);
   assert.equal(result.comparisons.has("4"), false);
   assert.equal(JSON.stringify(rows), before);
-  assert.equal(commonRankTransition(item("2", result.comparisons.get("2"))), "공통 3개 내 1위 → 2위");
+  assert.equal(commonRankTransition(item("2", result.comparisons.get("2"))), "지난주 1위 → 이번 주 2위 (같은 단지끼리 비교)");
 });
 test("newly included complexes do not change the shared cohort's ordering", () => {
   const rows = source(); rows.unshift({ complex_id: "99", rank_all: 1, previous_rank_all: null });

@@ -80,7 +80,7 @@ export async function buildComplexMetadata(
             url: ogImagePath,
             width: 1200,
             height: 630,
-            alt: `${row.apt_name_ko} · ${row.snapshot_date} 기준 전국 공개 랭킹 · KOAPTIX`,
+            alt: `${row.apt_name_ko} · ${row.snapshot_date} 기준 ${universeCode === "KOREA_ALL" ? "전국" : publicRegionLabel(universeCode)} 공개 랭킹 · KOAPTIX`,
           },
         ],
       },

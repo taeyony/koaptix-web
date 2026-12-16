@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import evidence from "./data/reviewed-directory-valuations.json";
-import { VERIFIED_SALES_AS_OF, type VerifiedSale } from "./salePresentation";
+import { PREVIOUS_VALUATION_AS_OF, type VerifiedSale } from "./salePresentation";
 import type { ValuationSubtotal } from "./regionComplexDirectory";
 
 type Profile = { name: string; location: string; households: number | null; sales: readonly VerifiedSale[] };
@@ -16,13 +16,13 @@ type Valuation = {
 const entries: Readonly<Record<string, Entry | undefined>> = evidence.rows;
 
 export function reviewedDirectoryValuationIds(): string[] {
-  return evidence.verifiedAsOf === VERIFIED_SALES_AS_OF ? Object.keys(entries) : [];
+  return evidence.verifiedAsOf === PREVIOUS_VALUATION_AS_OF ? Object.keys(entries) : [];
 }
 
 /** Reuse a dated reconciliation only while the identity, roster and public contract multiset still agree. */
 export function getReviewedDirectoryValuation(id: string, profile: Profile): Valuation | undefined {
   const entry = Object.hasOwn(entries, id) ? entries[id] : undefined;
-  if (!entry || evidence.verifiedAsOf !== VERIFIED_SALES_AS_OF || profile.name !== entry.name ||
+  if (!entry || evidence.verifiedAsOf !== PREVIOUS_VALUATION_AS_OF || profile.name !== entry.name ||
       profile.location !== entry.location || profile.households !== entry.households ||
       !Number.isSafeInteger(entry.households) || entry.households <= 0) return;
 

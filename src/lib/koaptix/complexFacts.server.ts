@@ -14,7 +14,7 @@ import { requireUniformUniverseServicePublication } from "./currentness";
 import type { PublicComplexResult } from "./publicPageData";
 import { getWeeklyReferenceChange } from "./weeklyReferenceChange";
 import { getReviewedDirectoryValuation, reviewedDirectoryValuationIds } from "./reviewedDirectoryValuation.server";
-import { summarizeLatestSales, VERIFIED_SALES_AS_OF, type VerifiedSale as Sale } from "./salePresentation";
+import { summarizeLatestSales, ARCHIVED_SALES_AS_OF, PREVIOUS_VALUATION_AS_OF, type VerifiedSale as Sale } from "./salePresentation";
 import type { ValuationSubtotal } from "./regionComplexDirectory";
 
 type ArchivedFacts = [name: string, location: string, households: number | null, sales: Sale[]];
@@ -89,7 +89,7 @@ const historyIds = new Set(history.ids);
 const historyCache = new Map<number, Record<string, HistoricalSupplement>>();
 
 function historicalSupplement(id: string) {
-  if (history.asOf !== VERIFIED_SALES_AS_OF || !historyIds.has(Number(id))) return;
+  if (history.asOf !== PREVIOUS_VALUATION_AS_OF || !historyIds.has(Number(id))) return;
   const index = Number(id) % history.shards.length;
   let records = historyCache.get(index);
   if (!records) {
@@ -118,7 +118,7 @@ const publicSaleReviews = reviewedSales.records as unknown as Readonly<Record<st
 // Match a reviewed public filing to the same frozen detail. A changed source may cancel or reassign it.
 function withReviewedPublicSales(id: string, base?: ArchivedFacts): ArchivedFacts | undefined {
   const review = publicSaleReviews[id];
-  if (!review || !base || reviewedSales.asOf !== VERIFIED_SALES_AS_OF ||
+  if (!review || !base || reviewedSales.asOf !== ARCHIVED_SALES_AS_OF ||
       review.name !== base[0] || review.location !== base[1]) return base;
   const index = Number(id) % shards.length;
   const hash = createHash("sha256").update(shards[index]).update(".").update(autumnShards[index]).digest("hex");
@@ -139,7 +139,7 @@ export function getSupplementalFactsReferences(): Map<string, [string, number]> 
   for (const key of historyIds) {
     const id = String(key);
     const reference = historicalSupplement(id)?.reference;
-    if (reference?.[0] !== VERIFIED_SALES_AS_OF || !Number.isSafeInteger(reference[1]) || reference[1] <= 0) continue;
+    if (reference?.[0] !== PREVIOUS_VALUATION_AS_OF || !Number.isSafeInteger(reference[1]) || reference[1] <= 0) continue;
     const { archived, autumn } = readLocalFacts(id);
     if (!archived && autumn?.profile) values.set(id, reference);
   }
@@ -156,7 +156,7 @@ export function getReviewedFactsSubtotals() {
     const facts = frozenFacts(id).facts;
     const partial = facts?.valuation?.partial;
     if (!facts?.households || !partial || facts.valuation?.reference) return [];
-    return [{ id, name: facts.name, date: VERIFIED_SALES_AS_OF, totalHouseholds: facts.households, ...partial }];
+    return [{ id, name: facts.name, date: PREVIOUS_VALUATION_AS_OF, totalHouseholds: facts.households, ...partial }];
   });
 }
 
@@ -164,7 +164,7 @@ export function getLocalSaleSnapshot(id: string) {
   if (!/^[1-9]\d{0,9}$/.test(id)) return null;
   const {archived, autumn} = readLocalFacts(id);
   if (!archived && !autumn) return null;
-  const historical = !archived && autumn?.profile && !autumn.sales.length && autumn.historyAsOf === VERIFIED_SALES_AS_OF
+  const historical = !archived && autumn?.profile && !autumn.sales.length && autumn.historyAsOf === PREVIOUS_VALUATION_AS_OF
     ? historicalSupplement(id)?.sales : undefined;
   return {
     name: archived?.[0] ?? autumn?.profile?.[0] ?? null,

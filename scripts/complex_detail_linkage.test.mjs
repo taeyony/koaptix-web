@@ -15,11 +15,12 @@ function declaration(path, name) {
   const ast = ts.createSourceFile(path, read(path), ts.ScriptTarget.Latest, true);
   return ast.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === name).getText(ast);
 }
+const profiles = load(read("src/lib/koaptix/verifiedPropertyProfile.ts"));
 const currentness = load(read("src/lib/koaptix/currentness.ts"));
 const districts = load(read("src/lib/koaptix/districtIdentity.ts"));
 const universes = load(read("src/lib/koaptix/universes.ts"));
 const { assemblePublicComplexDetail: assemble, publicDetailMetrics } = load(read("src/lib/koaptix/complexDetail.ts"), {
-  require: id => ({ "./currentness": currentness, "./districtIdentity": districts })[id],
+  require: id => ({ "./verifiedPropertyProfile": profiles, "./currentness": currentness, "./districtIdentity": districts })[id],
 });
 const publication = { generation_id: "733d03e6-e029-449b-a748-26c4b032df05", publication_version: 2,
   publication_event_id: "90f8bd8d-9a97-44df-834c-8c23c4077d40", published_at: "2026-10-15T00:22:12.07608+00:00",
@@ -39,6 +40,7 @@ function queryReader({ row = published, master = basic, error = null } = {}) {
     getLatestRankBoard: async (...args) => { calls.push(["public", ...args]); return row ? [row] : []; },
     createServerSupabase: () => ({ from: name => { calls.push(["from", name]); return builder; } }),
     withLocalQueryTimeout: async query => query, fetchRegionFallbackByComplexId: async () => null,
+    verifiedPropertyProfile: profiles.verifiedPropertyProfile,
     normalizeComplexId: Number, assemblePublicComplexDetail: assemble, isLegalDongName: districts.isLegalDongName,
   });
   return { getComplexDetailById, calls };

@@ -35,6 +35,12 @@ export function AreaPriceFilters({ data, name, path, keptQuery, initialScope }: 
   const earlier = missing?.earlierSale;
   const filters = new URLSearchParams(keptQuery);
   if (scope === "other") filters.set("peerScope", "other");
+  function linkedRecord(href: string) {
+    if (filters.get("salesEdition") !== "archive") return href;
+    const target = new URL(href, "https://koaptix.invalid");
+    target.searchParams.set("salesEdition", "archive");
+    return target.pathname + target.search + target.hash;
+  }
   function areaHref(band: number) {
     const params = new URLSearchParams(filters);
     params.set("peerArea", String(band));
@@ -88,7 +94,7 @@ export function AreaPriceFilters({ data, name, path, keptQuery, initialScope }: 
       {rows.length ? <>
         <p className="text-sm text-muted">{region}에서 가격 차이 10% 이내인 단지를 가까운 금액순으로 보여드려요.</p>
         <ul aria-label={region + " 비슷한 가격 단지"} className="mt-2 divide-y divide-[var(--ko-border)]">
-          {rows.map(row=><li key={row.id}><a href={row.href} data-peer-id={row.id} {...dataAttributes(row)}
+          {rows.map(row=><li key={row.id}><a href={linkedRecord(row.href)} data-peer-id={row.id} {...dataAttributes(row)}
             className="flex min-h-14 flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3 focus-visible:outline-2 hover:text-accent">
             <span className="min-w-0"><strong className="break-words">{row.name}</strong>{" "}
               <span className="text-sm text-muted">{row.location}</span>
@@ -108,7 +114,7 @@ export function AreaPriceFilters({ data, name, path, keptQuery, initialScope }: 
           <p><time dateTime={earlier.date}>{earlier.date}</time> · 전용 {earlier.area}㎡ · <strong>{formatSaleAmount(earlier.priceManwon)}</strong></p>
           <p className="mt-1 text-muted">이 단지의 마지막 계약일(<time dateTime={earlier.latest.date}>{earlier.latest.date}</time>)
             {earlier.latest.daySales > 1 ? " 중앙값은 " : " 가격은 "}{formatSaleAmount(earlier.latest.priceManwon)}이에요.</p>
-          <a href={earlier.href} className="ko-text-link mt-1 inline-flex min-h-11 items-center" data-peer-sale-id={earlier.id}>해당 계약 내역 보기</a>
+          <a href={linkedRecord(earlier.href)} className="ko-text-link mt-1 inline-flex min-h-11 items-center" data-peer-sale-id={earlier.id}>해당 계약 내역 보기</a>
         </div>}
       </div>}
     </div>

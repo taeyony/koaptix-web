@@ -6,16 +6,17 @@ type Props = {
   name: string;
   path: string;
   query: Record<string, string | string[] | undefined>;
+  weekly?: boolean;
   salesArea?: string;
 };
 
-export function AreaPriceComparison({ id, name, path, query, salesArea }: Props) {
+export function AreaPriceComparison({ id, name, path, query, salesArea, weekly = false }: Props) {
   const requested = typeof query.peerArea === "string" && /^\d{1,4}$/.test(query.peerArea)
     ? Number(query.peerArea) : undefined;
   const wantedBand = requested ?? (salesArea ? Math.floor(Number(salesArea)) : undefined);
-  const data = getAreaPriceComparison(id, wantedBand);
+  const data = getAreaPriceComparison(id, wantedBand, weekly);
   const kept = new URLSearchParams();
-  for (const key of ["area", "universe", "page", "homeVisit"]) {
+  for (const key of ["area", "universe", "page", "homeVisit", "salesEdition"]) {
     const value = query[key];
     if (typeof value === "string" && value) kept.set(key, value);
   }

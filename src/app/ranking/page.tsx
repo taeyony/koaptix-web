@@ -1,3 +1,5 @@
+import { currentTop100 } from "../../lib/koaptix/top100.server";
+import { RankMode, TopTable } from "../../components/study/Top100";
 /**
  * /ranking = full board / TOP1000 entry.
  * 현재 universeCode 기준 full ranking을 보여주며, registry visible universe만 노출 대상으로 본다.
@@ -119,6 +121,10 @@ export default async function RankingPage({
   // contract by fetching the full payload through /api/ranking after hydration.
   const items: RankingItem[] = [];
   const edition = universeUnavailable ? null : await getHomeRankDate(universeCode).catch(() => null);
+  const top = universeCode === "KOREA_ALL" && !universeUnavailable ? currentTop100(edition) : null;
+  const showTop = !!top && param("rankMode") !== "official" && param("view") !== "watchlist" &&
+    !initialSearchQuery && !["district","complexId","compare","compareWith","comparisonDate","comparisonEvent","movement","sort","tier","asOf"].some(key => !!param(key));
+
 
   return (
     <main
@@ -135,6 +141,8 @@ export default async function RankingPage({
       data-selected-complex-id={initialComplexId ?? ""}
     >
       <div className="mx-auto w-full min-w-0 max-w-board space-y-2 overflow-x-hidden">
+        {top && <RankMode official={!showTop}/>}
+        {top && showTop ? <TopTable board={top} link={row=>/^\d+$/.test(row.id) ? `/complex/${row.id}` : `/ranking/top100?site=${encodeURIComponent(row.id)}`}/> : <>
         <section className="w-full min-w-0 max-w-full overflow-hidden rounded-2xl border border-slate-700/50 bg-[#0b1118] shadow-[0_0_0_1px_rgba(255,255,255,0.05),0_18px_40px_rgba(0,0,0,0.4)]">
           <div className="min-w-0 max-w-full border-b border-slate-800/80 px-3 py-2.5 lg:px-4 lg:py-3">
             <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2">
@@ -177,6 +185,7 @@ export default async function RankingPage({
               presentation="weekly-movement-full-board"
             />
           </Suspense>
+          <Link className="mt-4 inline-block text-control text-accent" href="/ranking/estimates">공식 순위 외 별도 추정 목록</Link>
           <details className="mt-3 rounded-xl border border-[var(--ko-border)] bg-surface p-3 text-caption text-muted">
             <summary className="cursor-pointer font-semibold text-ink">계산·비교 기준 및 이용 안내</summary>
             <div className="mt-3 max-w-copy space-y-2 leading-copy">
@@ -185,7 +194,7 @@ export default async function RankingPage({
             </div>
           </details>
           {!universeUnavailable ? <Suspense fallback={null}><PublicRankingPreview universeCode={universeCode} /></Suspense> : null}
-        </section>
+        </section></>}
       </div>
     </main>
   );

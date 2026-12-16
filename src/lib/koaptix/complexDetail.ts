@@ -59,6 +59,7 @@ export function assemblePublicComplexDetail(
     sigungu_name: published.sigungu_name,
     legal_dong_name: profile?.dong ?? (isLegalDongName(published.legal_dong_name)
       ? published.legal_dong_name : isLegalDongName(basic?.legal_dong_name) ? basic!.legal_dong_name : null),
+    valued_households: positiveInteger(published.total_household_count),
     household_count: positiveInteger(published.household_count) ?? positiveInteger(basic?.household_count) ?? positiveInteger(basic?.total_household_count),
     approval_year: profile?.year ?? positiveInteger(published.build_year) ?? positiveInteger(basic?.build_year),
     building_count: null,
