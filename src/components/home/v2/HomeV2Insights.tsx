@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { RankingItem, WeeklyRankComparisonMetadata } from "../../../lib/koaptix/types";
 import { formatMarketCapMovement, formatRankMovement } from "../../../lib/koaptix/rankingPresentation";
-import { commonRankDelta, commonRankTransition, needsMarketCapReview, previousWeekDate } from "../../../lib/koaptix/weeklyRankComparison";
+import { commonRankDelta, commonRankMovement, commonRankTransition, isWeeklyRankTableReady, needsMarketCapReview, previousWeekDate } from "../../../lib/koaptix/weeklyRankComparison";
 import { HomeV2SectionHeading } from "./HomeV2SectionHeading";
 
 type InsightsProps = {
@@ -17,12 +17,12 @@ type InsightsProps = {
 
 /** Present the existing exact-week comparisons; never recalculate a published rank or cap. */
 export function HomeV2Insights({ items, rising, falling, comparison, snapshotDate, status, universeCode, universeLabel }: InsightsProps) {
-  const ready = status === "ready" && comparison?.status === "ready";
+  const ready = status === "ready" && isWeeklyRankTableReady(comparison, snapshotDate);
   const known = ready ? items.filter(item => commonRankDelta(item) !== null) : [];
   const up = known.filter(item => commonRankDelta(item)! > 0).length;
   const down = known.filter(item => commonRankDelta(item)! < 0).length;
   const missing = items.length - known.length;
-  const newCount = ready ? items.filter(item => commonRankDelta(item) === null && (item.rankMovement ?? item.rank_movement) === "NEW").length : 0;
+  const newCount = ready ? items.filter(item => commonRankMovement(item) === "NEW").length : 0;
   const rankingHref = `/ranking?universe=${encodeURIComponent(universeCode)}`;
   const capComparisons = ready ? items.filter(item => {
     if (typeof item.marketCapDeltaPct7d !== "number" || !Number.isFinite(item.marketCapDeltaPct7d) || !item.snapshotDate) return false;
@@ -104,11 +104,11 @@ export function HomeV2Insights({ items, rising, falling, comparison, snapshotDat
       ) : <p role="status" className="mt-5 rounded-xl border border-[var(--ko-border)] bg-surface p-5 text-control leading-copy text-muted">{ready && items.length ? `현재 ${items.length.toLocaleString("ko-KR")}개 모두 지난 기록과 비교할 순위가 없어요. ‘그대로’로 집계하지 않아요.` : emptyMessage}</p>}
 
       <div className="mt-6 flex flex-wrap gap-3" aria-label="순위 변화별 랭킹 보기">
-        {[
+        {ready && [
           { label: "순위 상승 단지", count: up, query: "movement=up&sort=rank-up", tone: "text-up" },
           { label: "순위 하락 단지", count: down, query: "movement=down&sort=rank-down", tone: "text-down" },
-        ].map(filter => ready && filter.count > 0 ? <Link key={filter.label} href={`${rankingHref}&${filter.query}`} className={`${filterClass} ${filter.tone} hover:border-accent`}>{filter.label} {filter.count.toLocaleString("ko-KR")}개 ↗</Link>
-          : <button key={filter.label} type="button" disabled className={`${filterClass} cursor-not-allowed border-dashed text-muted`} title={ready ? "해당하는 단지가 없어요." : "비교 자료를 확인한 뒤 열려요."}>{filter.label} · {ready ? "0개" : "비교 준비 중"}</button>)}
+        ].map(filter => filter.count > 0 ? <Link key={filter.label} href={`${rankingHref}&${filter.query}`} className={`${filterClass} ${filter.tone} hover:border-accent`}>{filter.label} {filter.count.toLocaleString("ko-KR")}개 ↗</Link>
+          : <button key={filter.label} type="button" disabled className={`${filterClass} cursor-not-allowed border-dashed text-muted`} title="해당하는 단지가 없어요.">{filter.label} · 0개</button>)}
         <Link href={rankingHref} className={`${filterClass} text-accent hover:border-accent`}>전체 랭킹 ↗</Link>
       </div>
       <details className="mt-4 text-caption leading-copy text-muted">

@@ -8,6 +8,10 @@ type Member = { complex_id: unknown; market_cap_krw: unknown };
 
 export type PublishedMapSummary = { universeCode: string; snapshotDate: string; complexCount: number; totalMarketCapKrw: number };
 
+export function unclassifiedMapNote(count: number | undefined) {
+  return count ? `‘지역 확인 중’ ${count.toLocaleString("ko-KR")}곳은 전체 표본에 포함되지만 시도별 합계에서는 제외돼요.` : "";
+}
+
 export function summarizePublishedMap(payload: {
   ok?: boolean; requestedUniverseCode?: string; renderedUniverseCode?: string;
   aggregationBasis?: string; snapshot_date?: string | null; sourceRowsUsed?: number;
@@ -61,6 +65,7 @@ export function summarizeMapComparison(
 }
 
 type MapGroup = {
+  sampleComplexes?: MapSampleComplex[];
   peakPrice?: MapPeak | null;
   name: string; query: string; totalMarketCap: number; count: number;
   comparableComplexCount?: number; comparisonDate?: string | null;
@@ -101,6 +106,47 @@ export function groupMapProvinces<T extends MapGroup>(rows: readonly T[], unifie
     };
   });
 }
+
+export type MapSampleComplex = { id: string; name: string; marketCapKrw: number };
+
+export function detailMapPath(code: string, changes = false) {
+  const params = new URLSearchParams({ universe_code: code, aggregation: "top1000" });
+  if (changes) params.set("include_changes", "1");
+  if (code === "KOREA_ALL") params.set("include_sejong", "1");
+  return "/api/map?" + params;
+}
+
+// Project just the published fields for this map's members, never raw board records.
+export function projectMapSample(members: readonly (Member & { apt_name_ko?: unknown })[]): MapSampleComplex[] {
+  return members.map(member => ({
+    id: String(member.complex_id ?? ""),
+    name: typeof member.apt_name_ko === "string" ? member.apt_name_ko.trim() : "",
+    marketCapKrw: Number(member.market_cap_krw),
+  }));
+}
+
+// Build the list before coordinates, zoom, and marker filters can hide a province.
+export function mapDirectory(rows: readonly MapGroup[], summary: PublishedMapSummary, edition: string) {
+  const national = summary.universeCode === "KOREA_ALL";
+  const entries = national
+    ? groupMapProvinces(rows, summary.snapshotDate >= "2026-07-01")
+    : rows.filter(row => row.name !== "지역 확인 중");
+  const sejong = national && entries.find(entry => entry.name === "세종");
+  const members = sejong ? rows.filter(row => row.name.split(" ")[0] === "세종").flatMap(row => row.sampleComplexes ?? []) : [];
+  // An older or partial response still supports the province total and board link.
+  const complete = sejong && sejong.count === members.length && new Set(members.map(row => row.id)).size === sejong.count &&
+    members.every(row => /^\d+$/.test(row.id) && row.name && Number.isSafeInteger(row.marketCapKrw) && row.marketCapKrw > 0) &&
+    members.reduce((sum, row) => sum + row.marketCapKrw, 0) === sejong.totalMarketCap;
+  return {
+    ...summary,
+    edition,
+    sejongComplexes: complete ? members.sort((a, b) => b.marketCapKrw - a.marketCapKrw) : [],
+    unclassifiedCount: rows.find(row => row.name === "지역 확인 중")?.count,
+    entries: entries.map(({ name, count, totalMarketCap }) => ({ name, count, totalMarketCap }))
+      .sort((a, b) => b.totalMarketCap - a.totalMarketCap || a.name.localeCompare(b.name, "ko")),
+  };
+}
+export type MapDirectory = ReturnType<typeof mapDirectory>;
 
 /** Place a small set of national labels without hiding another label's click target. */
 export function spreadMapLabels(points: readonly { key: string; x: number; y: number; size: number }[], width: number, height: number) {

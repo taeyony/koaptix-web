@@ -25,6 +25,7 @@ import { publicRankScopeLabel } from "../../../lib/koaptix/comparisonFacts";
 import { SearchProgress } from "../SearchProgress";
 import { publicComplexName } from "../../../lib/koaptix/rankingPresentation";
 import { readBetaSearchResults } from "../../../lib/koaptix/limitedBeta";
+import { orderSearchResults, top100Href, type Top100Match } from "../../../lib/koaptix/searchResults";
 
 type HomeV2SearchProps = {
   universeCode: string;
@@ -42,6 +43,8 @@ type SearchPayload = RegionAliasApiMetadata & {
   message?: string;
   localItems?: RankingItem[];
   globalItems?: RankingItem[];
+  top100Matches?: Top100Match[];
+  snapshot_date?: string;
   discoveryCandidates?: DiscoveryCandidate[];
   directoryChoices?: { label: string; query: string }[];
 };
@@ -336,24 +339,48 @@ export function HomeV2Search({
     };
   }, [requestQuery, searchUniverse, isLanding, composing, retry, rankedPublicationKey, searchFacts, salesOnly]);
 
-  const rankedItems = useMemo(() => {
-    if (state.status !== "ready") return [];
-    const seen = new Set<string>();
-    return [
-      ...(state.payload.localItems ?? []),
-      ...(state.payload.globalItems ?? []),
-    ]
-      .filter((item) => {
-        if (onSelectRankedItem && item.universeCode !== universeCode) return false;
-        if (!item.complexId || seen.has(item.complexId)) return false;
-        seen.add(item.complexId);
-        return true;
-      })
-      .slice(0, 5);
-  }, [state, onSelectRankedItem, universeCode]);
-
-  const candidates = searchFacts && state.status === "ready" ? state.payload.discoveryCandidates ?? [] : [];
+  const {top, exactRanked, rankedItems, exactCandidates, remaining} = useMemo(() => {
+    const data = state.payload;
+    const ranked = [...(data?.localItems ?? []), ...(data?.globalItems ?? [])]
+      .filter(item => !onSelectRankedItem || item.universeCode === universeCode);
+    return orderSearchResults(query, ranked, searchFacts ? data?.discoveryCandidates ?? [] : [],
+      searchFacts && !salesOnly && data?.top100Matches?.length && readPublicationStamp(data)
+        ? data.top100Matches : undefined, data?.snapshot_date);
+  }, [state, query, onSelectRankedItem, universeCode, searchFacts, salesOnly]);
+  const candidates = [...exactCandidates, ...remaining];
   const discoveryItems = expandedQuery === query ? candidates : candidates.slice(0, 3);
+  const factsLink = (item: DiscoveryCandidate) =>
+    <ComplexFactsLink key={item.discoveryId} id={item.complexId} name={item.displayName} location={item.regionLabel} summary={item} landing={isLanding} />;
+  const rankedLink = (item: RankingItem) => {
+    const contents = <>
+      <span className="min-w-0">
+        <span className="block truncate text-sm font-semibold text-ink">
+          {publicComplexName(item.name)}
+        </span>
+        <span className="mt-0.5 block truncate text-caption text-muted">
+          {item.locationLabel || "지역 확인 중"}
+        </span>
+      </span>
+      {isLanding ? (
+        <span data-search-metrics className="shrink-0 text-right tabular-nums">
+          <span className="block text-caption text-muted">추정 시가총액</span>
+          <strong className="block text-lg font-bold text-ink">{formatKrwCompact(item.marketCapKrw)}</strong>
+          {item.marketCapKrw > 0 && <PriceOrigin row={item} />}
+          <span className="block text-control font-semibold text-accent">{publicRankScopeLabel(item.universeCode || "KOREA_ALL")} {item.rank.toLocaleString("ko-KR")}위</span>
+          {item.snapshotDate ? <time dateTime={item.snapshotDate} className="block text-caption text-muted">{item.snapshotDate} 기준</time> : null}
+        </span>
+      ) : (
+        <span className="shrink-0 font-mono tabular-nums text-xs text-muted">
+          {publicRankScopeLabel(item.universeCode || universeCode)} {item.rank.toLocaleString("ko-KR")}위 · 시총 {formatKrwCompact(item.marketCapKrw)}
+          {item.snapshotDate ? <time dateTime={item.snapshotDate} className="block text-caption">{item.snapshotDate} 기준</time> : null}
+        </span>
+      )}
+    </>;
+    return onSelectRankedItem ? <button key={item.complexId} type="button" data-result-kind="ranked" aria-label={`${publicComplexName(item.name)} 비교 단지로 선택`}
+      onClick={() => { onSelectRankedItem(item); changeQuery(""); setDismissed(true); }}
+      className="flex w-full flex-col items-stretch gap-2 border-b border-[var(--ko-border)] py-3 text-left last:border-b-0 hover:text-accent">{contents}</button>
+      : <Link key={item.complexId} href={rankingHref(item)} data-result-kind={isLanding ? "ranked" : undefined} className="flex items-center justify-between gap-4 border-b border-[var(--ko-border)] py-3 last:border-b-0 hover:text-accent">{contents}</Link>;
+  };
   const showResults = !regionalSearch && !composing && query.trim().length >= 2 && state.status !== "idle" && (!isLanding || !dismissed);
   const clarificationChoices = state.status === "ready" ? state.payload.clarificationChoices ?? [] : [];
   const directoryChoices = state.status === "ready" ? state.payload.directoryChoices ?? [] : [];
@@ -512,37 +539,25 @@ export function HomeV2Search({
           ) : null}
           {state.status === "ready" ? (
             <>
-              {state.message && !clarificationChoices.length && (rankedItems.length > 0 || discoveryItems.length > 0) ? <p role="status" className="py-2 text-caption text-muted">{state.message}</p> : null}
-              {rankedItems.map((item) => {
-                const contents = <>
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-semibold text-ink">
-                      {publicComplexName(item.name)}
-                    </span>
-                    <span className="mt-0.5 block truncate text-caption text-muted">
-                      {item.locationLabel || "지역 확인 중"}
-                    </span>
+              {state.message && !clarificationChoices.length && (top.length > 0 || exactRanked.length > 0 || rankedItems.length > 0 || discoveryItems.length > 0) ? <p role="status" className="py-2 text-caption text-muted">{state.message}</p> : null}
+              {top.map(item => (
+                <a key={item.complexId} href={top100Href(item.complexId)} data-result-kind="top100" data-complex-id={item.complexId}
+                  className="flex min-h-11 items-center justify-between gap-3 border-b border-[var(--ko-border)] py-3 text-left hover:text-accent">
+                  <span className="min-w-0 text-sm text-ink">
+                    <strong className="block">{item.name}</strong>
+                    {item.matchedAlias && <span className="block text-caption text-muted">검색명 · {item.matchedAlias}</span>}
+                    <span className="block text-caption text-muted">{item.location}</span>
                   </span>
-                  {isLanding ? (
-                    <span data-search-metrics className="shrink-0 text-right tabular-nums">
-                      <span className="block text-caption text-muted">추정 시가총액</span>
-                      <strong className="block text-lg font-bold text-ink">{formatKrwCompact(item.marketCapKrw)}</strong>
-              {item.marketCapKrw > 0 && <PriceOrigin row={item} />}
-                      <span className="block text-control font-semibold text-accent">{publicRankScopeLabel(item.universeCode || "KOREA_ALL")} {item.rank.toLocaleString("ko-KR")}위</span>
-                      {item.snapshotDate ? <time dateTime={item.snapshotDate} className="block text-caption text-muted">{item.snapshotDate} 기준</time> : null}
-                    </span>
-                  ) : (
-                    <span className="shrink-0 font-mono tabular-nums text-xs text-muted">
-                      {publicRankScopeLabel(item.universeCode || universeCode)} {item.rank.toLocaleString("ko-KR")}위 · 시총 {formatKrwCompact(item.marketCapKrw)}
-                      {item.snapshotDate ? <time dateTime={item.snapshotDate} className="block text-caption">{item.snapshotDate} 기준</time> : null}
-                    </span>
-                  )}
-                </>;
-                return onSelectRankedItem ? <button key={item.complexId} type="button" data-result-kind="ranked" aria-label={`${publicComplexName(item.name)} 비교 단지로 선택`}
-                  onClick={() => { onSelectRankedItem(item); changeQuery(""); setDismissed(true); }}
-                  className="flex w-full flex-col items-stretch gap-2 border-b border-[var(--ko-border)] py-3 text-left last:border-b-0 hover:text-accent">{contents}</button>
-                  : <Link key={item.complexId} href={rankingHref(item)} data-result-kind={isLanding ? "ranked" : undefined} className="flex items-center justify-between gap-4 border-b border-[var(--ko-border)] py-3 last:border-b-0 hover:text-accent">{contents}</Link>;
-              })}
+                  <span className="shrink-0 text-right text-control">
+                    <strong className="block text-accent">전국 추정 포함 {item.rank}위</strong>
+                    <span className="block">{item.officialRank == null ? "공식 순위 없음" : "공식 " + item.officialRank + "위"}</span>
+                    <time className="block text-caption text-muted" dateTime={item.asOf}>{item.asOf} 기준</time>
+                  </span>
+                </a>
+              ))}
+              {exactRanked.map(rankedLink)}
+              {discoveryItems.slice(0, exactCandidates.length).map(factsLink)}
+              {rankedItems.map(rankedLink)}
               {clarificationChoices.length ? <p className="ko-copy py-2 text-sm text-muted">{state.message}</p> : null}
               {directoryChoices.length > 0 && <div role="group" aria-label="검색할 동네 선택" className="flex flex-wrap gap-2">
                 <p className="w-full text-sm text-muted">{state.message}</p>
@@ -552,15 +567,13 @@ export function HomeV2Search({
               {clarificationChoices.map((choice) => choice.compatibility === "INCOMPATIBLE"
                 ? <Link key={choice.canonicalRegionCode} href={`/ranking?${new URLSearchParams({ universe: "KOREA_ALL", q: choice.replacementQuery })}`} className="block border-b border-[var(--ko-border)] py-3 text-xs text-accent">전국에서 {choice.qualifiedNameKo} 검색 ↗</Link>
                 : <button key={choice.canonicalRegionCode} type="button" onClick={() => changeQuery(choice.replacementQuery)} className="block w-full border-b border-[var(--ko-border)] py-3 text-left text-xs text-ink hover:text-accent">{choice.qualifiedNameKo}</button>)}
-              {discoveryItems.map((item) => (
-                <ComplexFactsLink key={item.discoveryId} id={item.complexId} name={item.displayName} location={item.regionLabel} summary={item} landing={isLanding} />
-              ))}
+              {discoveryItems.slice(exactCandidates.length).map(factsLink)}
               {candidates.length > discoveryItems.length && (
                 <button type="button" className="ko-text-link min-h-11" onClick={() => setExpandedQuery(query)}>
                   단지 {candidates.length - discoveryItems.length}곳 더 보기
                 </button>
               )}
-              {!rankedItems.length && !discoveryItems.length && !clarificationChoices.length && !directoryChoices.length ? (
+              {!top.length && !exactRanked.length && !rankedItems.length && !discoveryItems.length && !clarificationChoices.length && !directoryChoices.length ? (
                 <p data-search-empty={isLanding ? true : undefined} className="py-4 text-xs text-muted">
                   {state.message || (salesOnly ? "이 검색어로 확인된 실거래 단지를 찾지 못했어요. 단지명만 입력하거나 검색 지역을 좁혀 보세요." : onSelectRankedItem ? "선택한 지역의 공개 순위에서 찾지 못했어요. 비교 지역이나 검색어를 바꿔 보세요." : isLanding
                     ? "일치하는 공개 결과를 아직 찾지 못했어요. 단지명과 지역 이름을 함께 입력해 보세요."

@@ -4,12 +4,13 @@ import { GET as getMap } from "../../app/api/map/route";
 import { GET as getRanking } from "../../app/api/ranking/route";
 import type { MapPayload } from "../../components/home/v2/CapitalMapV2";
 import { REGIONAL_BOARDS } from "./jeonnamGwangju";
-import { summarizePublishedMap } from "./mapPresentation";
+import { detailMapPath, summarizePublishedMap } from "./mapPresentation";
 import { readRegionalBoards } from "./regionalPublishedDirectory";
 
-export async function readPublicMap(code: string) {
+export async function readPublicMap(code: string, detail = false) {
   try {
-    const req = new NextRequest("http://localhost/api/map?" + new URLSearchParams({universe_code: code, aggregation: "top1000"}));
+    const path = detail ? detailMapPath(code) : "/api/map?" + new URLSearchParams({universe_code: code, aggregation: "top1000"});
+    const req = new NextRequest("http://localhost" + path);
     const response = await getMap(req);
     if (!response.ok) return null;
     const payload: MapPayload = await response.json();

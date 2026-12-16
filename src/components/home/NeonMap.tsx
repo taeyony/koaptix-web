@@ -6,10 +6,10 @@ import { useReleaseState } from "../../hooks/useReleaseState";
 
 import { ComplexFactsLink } from "./ComplexFactsLink";
 import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { usePublicationRefreshKey } from "./PublicationAutoRefresh";
+import { useInitialReadPending, usePublicationRefreshKey } from "./PublicationAutoRefresh";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { getMapGeocodeQueries, groupMapProvinces, mapChangeLabel, spreadMapLabels, summarizePublishedMap } from "../../lib/koaptix/mapPresentation";
+import { detailMapPath, getMapGeocodeQueries, groupMapProvinces, mapChangeLabel, mapDirectory, spreadMapLabels, summarizePublishedMap, type MapDirectory, type MapSampleComplex } from "../../lib/koaptix/mapPresentation";
 import { getDistrictRankingHref } from "../../lib/koaptix/districtRankingHref";
 import { Map, CustomOverlayMap, ZoomControl, useKakaoLoader } from "react-kakao-maps-sdk";
 import type { DiscoveryCandidate, RankingItem } from "../../lib/koaptix/types";
@@ -33,6 +33,7 @@ const MAP_AGGREGATION_BASIS = "PUBLISHED_TOP1000" as const;
 const MAP_AGGREGATION_GRAIN = "DISTRICT_GROUP" as const;
 
 type DistrictAggregate = {
+  sampleComplexes?: MapSampleComplex[];
   name: string;
   query: string;
   totalMarketCap: number;
@@ -193,9 +194,6 @@ const MAP_SEARCH_API = (query: string, universeCode: string, limit = MAP_LOCAL_S
   `/api/search?q=${encodeURIComponent(query)}&universe_code=${encodeURIComponent(
     universeCode,
   )}&limit=${limit}`;
-
-const MAP_API = (universeCode: string) =>
-  `/api/map?universe_code=${encodeURIComponent(universeCode)}&aggregation=top1000&include_changes=1`;
 
 function formatMarketCapKrw(value: number) {
   if (!Number.isFinite(value) || value <= 0) return "0원";
@@ -501,7 +499,8 @@ async function readMapItems(input: string, signal: AbortSignal, edition: string)
   });
 
   const json = (await response.json()) as MapApiResponse;
-  if (edition && [json.publication_version,json.generation_id,json.publication_event_id,json.published_at].join(":") !== edition) throw Error("Map publication changed");
+  const responseEdition = [json.publication_version,json.generation_id,json.publication_event_id,json.published_at].join(":");
+  if (edition && responseEdition !== edition) throw Error("Map publication changed");
   const cacheState = response.headers.get("x-koaptix-map-cache") ?? "unknown";
 
   if (!response.ok || json.ok === false) {
@@ -523,12 +522,15 @@ async function readMapItems(input: string, signal: AbortSignal, edition: string)
   if (requestedUniverseCode && renderedUniverseCode !== requestedUniverseCode) {
     throw new Error("Map response universe identity mismatch");
   }
-  if (!summarizePublishedMap({ ...json, sourceRowsUsed: parsedSourceRowsUsed ?? undefined }, requestedUniverseCode)) {
+  const summary = summarizePublishedMap({ ...json, sourceRowsUsed: parsedSourceRowsUsed ?? undefined }, requestedUniverseCode);
+  if (!summary) {
     throw new Error("Incomplete published map aggregation");
   }
 
   return {
     items,
+    summary,
+    responseEdition,
     delivery: {
       snapshotDate: json.snapshot_date ?? null,
       requestedUniverseCode,
@@ -616,8 +618,9 @@ function buildUnavailableMapDeliveryState(
 /**
  * Home tactical radar.
  */
-export function NeonMap({ items, toolbar }: { items: RankingItem[]; toolbar?: ReactNode }) {
+export function NeonMap({ items, toolbar, onDirectory }: { items: RankingItem[]; toolbar?: ReactNode; onDirectory?: (directory: MapDirectory) => void }) {
   const publicationKey = usePublicationRefreshKey();
+  const pendingEdition = useInitialReadPending();
   const searchParams = useSearchParams();
   const currentDistrict = searchParams?.get("district");
   const universeResolution = resolveUniverseRequest(
@@ -949,7 +952,7 @@ export function NeonMap({ items, toolbar }: { items: RankingItem[]; toolbar?: Re
   }, [currentUniverseCode, universeBoundaryUnavailable]);
 
   useEffect(() => {
-    if (universeBoundaryUnavailable || !effectiveUniverseCode) return;
+    if (pendingEdition || universeBoundaryUnavailable || !effectiveUniverseCode) return;
 
     const controller = new AbortController();
     let cancelled = false;
@@ -969,11 +972,13 @@ export function NeonMap({ items, toolbar }: { items: RankingItem[]; toolbar?: Re
 
       try {
         const result = await readMapItems(
-          MAP_API(effectiveUniverseCode),
+          detailMapPath(effectiveUniverseCode, true),
           controller.signal, publicationKey,
         );
 
         if (cancelled) return;
+        if (result.summary.universeCode !== effectiveUniverseCode) throw Error("Unexpected map scope");
+        onDirectory?.(mapDirectory(result.items, result.summary, result.responseEdition));
         setMapItems(result.items);
         setMapDelivery(result.delivery);
       } catch {
@@ -1018,6 +1023,8 @@ export function NeonMap({ items, toolbar }: { items: RankingItem[]; toolbar?: Re
     effectiveUniverseCode,
     universeBoundaryUnavailable,
     publicationKey,
+    pendingEdition,
+    onDirectory,
   ]);
 
   useEffect(() => {

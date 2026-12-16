@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { exactName, orderSearchResults, top100Href, type Top100Match } from "../src/lib/koaptix/searchResults";
+import type { DiscoveryCandidate, RankingItem } from "../src/lib/koaptix/types";
 
 import {
   DISCOVERY_REGION_FALLBACK_CANDIDATE_CAP,
@@ -82,4 +84,40 @@ test("stable discovery dedupe preserves first row and ranked precedence", () => 
     { complexId: "2", source: "fallback" },
   ];
   assert.deepEqual(dedupeDiscoveryByComplexId(rows, new Set(["2"])), [rows[0]]);
+});
+
+const eunma: Top100Match = {
+  complexId: "4714", name: "은마", location: "강남구 대치동", rank: 10, officialRank: null, asOf: "2026-12-15",
+};
+
+test("exact names precede substrings across sources, without turning estimates into ranked cards", () => {
+  const included = { complexId: "2", name: "다은마을" } as RankingItem;
+  const same = { complexId: "4714", displayName: "은마" } as DiscoveryCandidate;
+  const other = { complexId: "3", displayName: "은마아파트" } as DiscoveryCandidate;
+  const ordered = orderSearchResults("은마", [included], [same, other], [eunma], eunma.asOf);
+  assert.deepEqual(ordered.top, [eunma]);
+  assert.deepEqual(ordered.exactCandidates, [other]);
+  assert.deepEqual(ordered.rankedItems, [included]);
+  assert.deepEqual(ordered.exactRanked, []);
+  assert.deepEqual(ordered.remaining, []);
+  assert.equal(exactName("다은마을", "은마"), false);
+  assert.equal(exactName("DMC래미안e편한세상", "dmc 래미안 E편한세상"), true);
+});
+
+test("an exact official match keeps its existing path and wins before truncation", () => {
+  const ranked = { complexId: "4714", name: "은마", rank: 1, universeCode: "KOREA_ALL" } as RankingItem;
+  const many = Array.from({length: 8}, (_,i) => ({complexId: String(i+5), name:"다은마을"} as RankingItem));
+  const ordered = orderSearchResults("은마", [...many, ranked], [], [{...eunma, officialRank:1}], eunma.asOf);
+  assert.deepEqual(ordered.exactRanked, [ranked]);
+  assert.equal(ordered.rankedItems.length, 4);
+  assert.deepEqual(ordered.top, []);
+  assert.equal(orderSearchResults("은마", [...many, ranked], [], undefined, null).exactRanked[0], ranked);
+});
+
+test("stale and invalid top 100 links are hidden, nonnumeric sites open the dedicated detail", () => {
+  assert.deepEqual(orderSearchResults("은마", [], [], [eunma], "2026-12-08").top, []);
+  assert.deepEqual(orderSearchResults("은마", [], [], [{...eunma, complexId:"../x"}], eunma.asOf).top, []);
+  assert.equal(top100Href("5317"), "/complex/5317");
+  assert.equal(top100Href("U0006"), "/ranking/top100?site=U0006");
+  assert.equal(top100Href("K-A123"), "/ranking/top100?site=K-A123");
 });

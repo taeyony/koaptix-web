@@ -23,7 +23,7 @@ import {
 
 import { getExactWeeklyMarketCapComparisonMap } from "../../../lib/koaptix/queries";
 import type { DbLatestRankBoardRow } from "../../../lib/koaptix/types";
-import { summarizeMapComparison } from "../../../lib/koaptix/mapPresentation";
+import { projectMapSample, summarizeMapComparison, type MapSampleComplex } from "../../../lib/koaptix/mapPresentation";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -114,6 +114,7 @@ const SGG_PREFIX_SCOPE_SHORT_LABELS: Record<string, string> = {
 };
 
 type MapDistrictItem = {
+  sampleComplexes?: MapSampleComplex[];
   name: string;
   query: string;
   totalMarketCap: number;
@@ -596,6 +597,7 @@ async function rowsToMapPayload(
     source: "live_latest";
     includeChanges: boolean;
     completeTop1000?: boolean;
+    includeSejong?: boolean;
   },
 ): Promise<MapPayload> {
   const comparisonsPromise = options.includeChanges
@@ -781,6 +783,8 @@ async function rowsToMapPayload(
   const comparisons = await comparisonsPromise;
   const items: MapDistrictItem[] = Array.from(grouped.entries())
     .map(([key, group]) => ({
+      ...(options.includeSejong && group.name.split(" ")[0] === "세종"
+        ? { sampleComplexes: projectMapSample(membersByGroup.get(key) ?? []) } : {}),
       ...(options.includeChanges ? summarizeMapComparison(membersByGroup.get(key) ?? [], comparisons, identity.snapshot_date) : {}),
       name: group.name,
       query: group.query,
@@ -831,6 +835,7 @@ async function fetchMapPayloadFromLatestBoard(
   requestedLimit: number,
   includeChanges: boolean,
   completeTop1000 = false,
+  includeSejong = false,
 ): Promise<MapPayload> {
   const retryLimits = getRetryLimits(requestedLimit);
   let lastError: unknown = new Error("MAP_FAILED");
@@ -876,6 +881,7 @@ async function fetchMapPayloadFromLatestBoard(
         source: "live_latest",
         includeChanges,
         completeTop1000,
+        includeSejong,
       });
     } catch (error) {
       lastError = error;
@@ -904,6 +910,7 @@ async function fetchMapPayload(
   requestedLimit: number,
   includeChanges: boolean,
   completeTop1000 = false,
+  includeSejong = false,
 ): Promise<MapPayload> {
   return fetchMapPayloadFromLatestBoard(
     supabase,
@@ -911,6 +918,7 @@ async function fetchMapPayload(
     requestedLimit,
     includeChanges,
     completeTop1000,
+    includeSejong,
   );
 }
 
@@ -960,7 +968,8 @@ async function readLive(request: NextRequest) {
 
   try {
     const supabase = createServerSupabase();
-    const payload = await fetchMapPayload(supabase, universeCode, limit, searchParams.get("include_changes") === "1", completeTop1000);
+    const includeSejong = completeTop1000 && universeCode === DEFAULT_UNIVERSE_CODE && searchParams.get("include_sejong") === "1";
+    const payload = await fetchMapPayload(supabase, universeCode, limit, searchParams.get("include_changes") === "1", completeTop1000, includeSejong);
 
     return NextResponse.json(
       {

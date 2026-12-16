@@ -1,12 +1,20 @@
-import { parseDistrictIdentity, resolveSidoFromUniverseCode } from "./districtIdentity";
+import { parseDistrictIdentity, resolveCanonicalSidoLabel, resolveSidoFromUniverseCode } from "./districtIdentity";
 import { getRankingUniverseRegistry } from "./universes";
 
 // Reuse the public regional boards. National rows without province evidence
 // cannot safely be filtered by a bare district name (for example, 중구).
 export function getDistrictRankingHref(name: string, universeCode: string): string | null {
+  const scopeSido = resolveSidoFromUniverseCode(universeCode);
+  // Province summaries use short labels. Sejong has no lower municipal board.
+  // Never reinterpret a district such as 경기 광주시 as 광주광역시.
+  const province = resolveCanonicalSidoLabel(name.replace(/^세종\s+세종/, "세종"));
+  if (province && (name.trim().length === 2 || province === "SEJONG_ALL")) {
+    if (scopeSido && scopeSido !== province) return null;
+    return getRankingUniverseRegistry().some(item => item.scope === "MACRO" && item.code === province)
+      ? `/ranking?${new URLSearchParams({ universe: province })}` : null;
+  }
   const district = parseDistrictIdentity(name);
   if (!district) return null;
-  const scopeSido = resolveSidoFromUniverseCode(universeCode);
   if (scopeSido && district.sido && scopeSido !== district.sido) return null;
   const sido = district.sido ?? scopeSido;
   if (!sido) return null;

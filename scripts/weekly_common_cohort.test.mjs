@@ -17,6 +17,8 @@ const { sortRankingItems, selectMovementHighlights } = load("rankingPresentation
 const { summarizeIndexRecords, summarizeIndexChanges } = load("indexRecordSummary");
 const date = "2026-08-31";
 const source = () => [20, 5, 30, null].map((rank, i) => ({ complex_id: String(i + 1), rank_all: i + 1, previous_rank_all: rank, source_previous_snapshot_date: "2026-08-24" }));
+const table = { status: "ready", basis: "COMMON_COMPLEXES", snapshotDate: date,
+  previousSnapshotDate: "2026-08-24", currentPublishedCount: 4, commonComplexCount: 3 };
 const item = (id, value) => ({ complexId: id, rank: Number(id), rankDelta7d: 5000, snapshotDate: date, weeklyRankComparison: value });
 
 test("population shrink cannot turn every common-cohort movement into a rise", () => {
@@ -28,11 +30,49 @@ test("population shrink cannot turn every common-cohort movement into a rise", (
   assert.equal(commonRankTransition(item("2", result.comparisons.get("2"))), "지난주 1위 → 이번 주 2위 (같은 단지끼리 비교)");
 });
 test("newly included complexes do not change the shared cohort's ordering", () => {
-  const rows = source(); rows.unshift({ complex_id: "99", rank_all: 1, previous_rank_all: null });
+  const rows = source(); rows.unshift({ complex_id: "99", rank_all: 1, previous_rank_all: null, source_previous_snapshot_date: table.previousSnapshotDate });
   rows.slice(1).forEach((row, i) => row.rank_all = i + 2);
   assert.deepEqual(Array.from(build(rows, 5, date).comparisons.values(), x => x.delta), [1, -1, 0]);
-  assert.equal(comparison.commonRankMovement({ ...item("99", null), rankMovement: "NEW" }), "NEW");
+  const raw = { ...item("99", null), previousRankAll: null, rankMovement: "NEW" };
+  assert.equal(comparison.commonRankMovement(raw), null);
+  assert.equal(comparison.commonRankMovement(comparison.verifiedWeeklyRank(raw, { ...table, currentPublishedCount: 5 })), "NEW");
   assert.equal(comparison.commonRankMovement({ ...item("1", null), rankMovement: "UP" }), null);
+});
+test("a missing or wrong weekly table masks all legacy movements, including the reported 650/349/1 split", () => {
+  const rows = Array.from({ length: 1000 }, (_, i) => {
+    const movement = i < 650 ? "NEW" : i < 999 ? "DOWN" : "SAME";
+    return { ...item(String(i + 1), null), name: "파크리오", previousRankAll: i < 650 ? null : i,
+      rankMovement: movement, rank_movement: movement, rank_delta_w: -1, marketCapKrw: 1000, marketCapDeltaPct7d: 3 };
+  });
+  for (const meta of [undefined, { ...table, status: "unavailable", unavailableReason: "NO_WEEKLY_PREDECESSOR" },
+      { ...table, previousSnapshotDate: "2026-08-23" }, { ...table, snapshotDate: "2026-09-01" },
+      { ...table, basis: "ABSOLUTE" }, { ...table, commonComplexCount: 0 }]) {
+    for (const row of rows) {
+      const masked = comparison.verifiedWeeklyRank(row, meta);
+      for (const key of ["rankMovement", "rank_movement", "rankDelta7d", "rank_delta_w", "previousRankAll", "previous_rank_all"]) {
+        assert.equal(masked[key], null);
+      }
+      assert.equal(comparison.commonRankMovement(masked), null);
+      assert.equal(masked.rank, row.rank);
+      assert.equal(masked.marketCapKrw, row.marketCapKrw);
+      assert.equal(masked.marketCapDeltaPct7d, row.marketCapDeltaPct7d);
+    }
+  }
+});
+test("an exact table keeps genuine changes and only confirms unambiguous entrants", () => {
+  const values = build(source(), 4, date).comparisons;
+  const entrant = { ...item("4", null), rankMovement: "NEW", previousRankAll: null };
+  const bound = [item("1", values.get("1")), item("2", values.get("2")), item("3", values.get("3")), entrant]
+    .map(row => comparison.verifiedWeeklyRank(row, table));
+  assert.deepEqual(bound.map(comparison.commonRankMovement), ["UP", "DOWN", "SAME", "NEW"]);
+  assert.equal(comparison.commonRankMovement(comparison.verifiedWeeklyRank(bound[3], undefined)), null);
+  assert.equal(comparison.commonRankMovement(comparison.verifiedWeeklyRank(bound[1], { ...table, status: "unavailable" })), null);
+  assert.equal(comparison.commonRankMovement(comparison.verifiedWeeklyRank(bound[1], { ...table, commonComplexCount: 2 })), null);
+  for (const change of [{ previousRankAll: 1 }, { rank_movement: "DOWN" }, { weeklyRankComparison: {} }, { previousRankAll: undefined }]) {
+    assert.equal(comparison.commonRankMovement(comparison.verifiedWeeklyRank({ ...entrant, ...change }, table)), null);
+  }
+  assert.throws(() => build(source().map(row => ({ ...row, previous_rank_all: null })), 4, date));
+  assert.throws(() => build(source().map(row => row.previous_rank_all === null ? { ...row, source_previous_snapshot_date: null } : row), 4, date));
 });
 test("partial populations, duplicate IDs/ranks, and non-weekly provenance are rejected", () => {
   assert.throws(() => build(source(), 5, date), /Incomplete/);

@@ -16,6 +16,11 @@ export const PREVIOUS_VALUATION_AS_OF = "2026-11-14";
 export const VERIFIED_SALES_AS_OF = ARCHIVED_SALES_AS_OF;
 export const FACTS_SALES_PAGE_SIZE = 25;
 
+// Older search responses only carried the contract date and used the archived sales.
+export function latestSaleCaption(asOf = ARCHIVED_SALES_AS_OF) {
+  return `${asOf.replaceAll("-", "/")}까지 확보한 신고 중 최근 계약`;
+}
+
 export function formatSaleAmount(manwon: number) {
   const eok = Math.floor(manwon / 10000);
   const rest = manwon % 10000;

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { getAreaPriceComparison } from "../lib/koaptix/areaPricePeers.server";
-import { formatSaleAmount } from "../lib/koaptix/salePresentation";
+import { formatSaleAmount, latestSaleCaption } from "../lib/koaptix/salePresentation";
 
 type Data = NonNullable<ReturnType<typeof getAreaPriceComparison>>;
 type Basis = Data["selected"];
@@ -80,9 +80,10 @@ export function AreaPriceFilters({ data, name, path, keptQuery, initialScope }: 
     </div>
     <div data-testid="area-price-target" {...dataAttributes(selected)} className="mt-4 rounded-xl bg-[var(--ko-accent-soft)] p-4">
       <p className="text-sm font-semibold">{name} · 전용 {selected.band}㎡형</p>
-      <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
+      <p className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <strong className="text-xl font-bold tabular-nums">{formatSaleAmount(selected.priceManwon)}</strong>
         {selected.daySales > 1 && <span className="text-sm">중앙값</span>}
+        <span className="break-keep text-caption text-muted">{latestSaleCaption(data.asOf)}</span>
       </p>
       <p className="mt-1 text-sm text-muted"><time dateTime={selected.date}>{selected.date}</time> 계약 · {measured(selected)} · 당일 {selected.daySales}건</p>
     </div>
@@ -92,7 +93,7 @@ export function AreaPriceFilters({ data, name, path, keptQuery, initialScope }: 
     </div>
     <div id="area-price-peer-results" aria-live="polite" className="mt-3">
       {rows.length ? <>
-        <p className="text-sm text-muted">{region}에서 가격 차이 10% 이내인 단지를 가까운 금액순으로 보여드려요.</p>
+        <p className="text-sm text-muted">{latestSaleCaption(data.asOf)}을 비교해, {region}에서 가격 차이 10% 이내인 단지를 가까운 금액순으로 보여드려요.</p>
         <ul aria-label={region + " 비슷한 가격 단지"} className="mt-2 divide-y divide-[var(--ko-border)]">
           {rows.map(row=><li key={row.id}><a href={linkedRecord(row.href)} data-peer-id={row.id} {...dataAttributes(row)}
             className="flex min-h-14 flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3 focus-visible:outline-2 hover:text-accent">

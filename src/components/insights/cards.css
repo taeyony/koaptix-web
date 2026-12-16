@@ -13,6 +13,7 @@
 .oy-card p{font-size:.94rem;color:var(--ko-muted);line-height:1.65;word-break:keep-all;overflow-wrap:anywhere}
 .oy-card-footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.45rem .8rem;margin-top:auto}
 .oy-card small{color:var(--ko-muted);font-size:.8rem}
+.oy-card-map{position:relative;z-index:1;display:inline-flex;align-items:center;gap:.25rem;min-height:2.75rem;color:var(--ko-accent);font-size:.875rem;font-weight:600;text-decoration:underline;text-underline-offset:.2em}
 .observer-feature-body{margin:1rem 0 .7rem}
 .home-v3 .observer-feature-body p{display:block}
 .observer-feature-stat{display:flex;align-items:center;flex-wrap:wrap;gap:.45rem 1rem;padding-block:.8rem;border-top:1px solid var(--ko-border);margin-bottom:.55rem}

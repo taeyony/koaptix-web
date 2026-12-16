@@ -1,5 +1,6 @@
 import { readPublicResponse } from "../../../lib/koaptix/publicationReadCache.server";
 import { getPublicationTotals } from "../../../lib/koaptix/publicationTotals";
+import { previousWeekDate, verifiedWeeklyRank } from "../../../lib/koaptix/weeklyRankComparison";
 import { currentRankingWeek } from "../../../lib/koaptix/weeklyFreshness";
 import { readPriceProvenance } from "../../../lib/koaptix/priceProvenance";
 import { NextRequest, NextResponse } from "next/server";
@@ -573,8 +574,20 @@ async function readLive(request: NextRequest) {
     const source = deriveBoardSource(rows);
     const fallbackMode = deriveFallbackMode(source);
     const fallbackUsed = fallbackMode !== "none";
+    const weeklyRankComparison: WeeklyRankComparisonMetadata | undefined = includeCommonComparison && latestBoardDate ? {
+      status: commonComparison ? "ready" : "unavailable",
+      basis: "COMMON_COMPLEXES",
+      ...(missingWeeklyPredecessor ? { unavailableReason: "NO_WEEKLY_PREDECESSOR" as const } : {}),
+      snapshotDate: latestBoardDate,
+      previousSnapshotDate: previousWeekDate(latestBoardDate),
+      currentPublishedCount: commonComparison?.currentPublishedCount ?? null,
+      commonComplexCount: commonComparison?.commonComplexCount ?? null,
+    } : undefined;
     const items = rowsWithWeeklyCap
-      .map((row) => ({ ...toRankingItem(row, universeCode), ...(includeCommonComparison ? { weeklyRankComparison: commonComparison?.comparisons.get(String(row.complex_id)) ?? null } : {}) }))
+      .map((row) => verifiedWeeklyRank({
+        ...toRankingItem(row, universeCode),
+        weeklyRankComparison: commonComparison?.comparisons.get(String(row.complex_id)) ?? null,
+      }, weeklyRankComparison))
       .filter((item) => matchesTier(item, tier))
       .filter((item) => matchesQuery(item, q));
 
@@ -595,17 +608,7 @@ async function readLive(request: NextRequest) {
       fallbackUsed,
       degraded: fallbackUsed,
       latestBoardDate,
-      ...(includeCommonComparison && latestBoardDate ? {
-        weeklyRankComparison: {
-          status: commonComparison ? "ready" as const : "unavailable" as const,
-          basis: "COMMON_COMPLEXES" as const,
-          ...(missingWeeklyPredecessor ? { unavailableReason: "NO_WEEKLY_PREDECESSOR" as const } : {}),
-          snapshotDate: latestBoardDate,
-          previousSnapshotDate: new Date(new Date(latestBoardDate + "T00:00:00Z").getTime() - 7 * 86_400_000).toISOString().slice(0, 10),
-          currentPublishedCount: commonComparison?.currentPublishedCount ?? null,
-          commonComplexCount: commonComparison?.commonComplexCount ?? null,
-        },
-      } : {}),
+      weeklyRankComparison,
       filters: {
         q,
         tier,

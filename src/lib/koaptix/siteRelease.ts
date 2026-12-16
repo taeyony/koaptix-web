@@ -5,6 +5,11 @@ let pending: Promise<string | null> | undefined;
 let checkedAt = -Infinity;
 let latest: string | null = null;
 
+// The root layout also wraps notFound() and same-URL error boundaries.
+export function isPublicationPaused() {
+  return document.querySelector("[data-publication-paused]") !== null;
+}
+
 export function checkSiteRelease(force = false): Promise<string | null> {
   if (pending) return pending;
   if (!installedRelease || document.hidden || !navigator.onLine) return Promise.resolve(null);

@@ -511,18 +511,10 @@ function OpenComplexDetailSheet({
   const sourceName = item?.name ?? detail?.name ?? "단지 상세 정보";
   const title = publicComplexName(sourceName);
   const location = (detail?.locationLabel ?? item?.locationLabel) || "위치 정보 없음";
-  const { rank, marketCap, rankDelta7d, marketCapDelta7d, marketCapDeltaPct7d,
+  const { rank, marketCap, marketCapDelta7d, marketCapDeltaPct7d,
     historySnapshotDate, highMarketCap52w, recoveryRate52w } = publicDetailMetrics(item, detail);
   const tierBadges = item?.tierBadges?.slice(0, 2) ?? [];
-  const weeklyComparisonAvailable =
-    historySnapshotDate != null &&
-      (rankDelta7d != null ||
-        marketCapDelta7d != null ||
-        marketCapDeltaPct7d != null);
-  const usesCommonComparison = Boolean(item && "weeklyRankComparison" in item);
-  const displayRankDelta7d = usesCommonComparison && item ? commonRankDelta(item) : weeklyComparisonAvailable
-    ? rankDelta7d ?? null
-    : null;
+  const displayRankDelta7d = item ? commonRankDelta(item) : null;
   const snapshotDate = item ? item.snapshotDate : detail?.publication.snapshot_date;
   const exactWeek = Boolean(currentRankingWeek(snapshotDate) && snapshotDate && historySnapshotDate &&
     Date.parse(snapshotDate) - Date.parse(historySnapshotDate) === 7 * 86_400_000);
@@ -698,7 +690,7 @@ function OpenComplexDetailSheet({
                 note={calculationScope(detail?.householdCount, detail?.valuedHouseholds) ?? (phase?.publishedScope ? `당시 시총 계산 세대수 · ${phase.publishedScope}` : undefined)} />
               <Metric label="세대수" value={householdCount ? formatPlainNumber(householdCount)+"세대" : "확인 중"} />
               {fresh && <Metric
-                label={usesCommonComparison ? "공통 단지 순위 변화" : "공표 순위 차이"}
+                label="공통 단지 순위 변화"
                 value={
                   displayRankDelta7d != null
                     ? formatRankDelta(displayRankDelta7d)
@@ -725,7 +717,7 @@ function OpenComplexDetailSheet({
 
             <TradeFrequencyView record={sheetFacts?.frequency ?? null} />
             {activeComplexId && <LatestVerifiedSaleClient complexId={activeComplexId} />}
-            {fresh && <p className="mt-3 text-caption text-muted">{usesCommonComparison && item ? `${commonRankTransition(item) ?? "공통 단지 비교 자료 없음"} · ${item.weeklyRankComparison?.previousSnapshotDate ?? "전주 확인 중"} → ${item.snapshotDate ?? "기준일 확인 중"}` : "공표 순위 차이는 포함 단지 구성 변경의 영향도 받아요. 공통 단지끼리 비교한 주간 순위와 다를 수 있어요."}</p>}
+            {fresh && item && displayRankDelta7d !== null && <p className="mt-3 text-caption text-muted">{commonRankTransition(item)} · {item.weeklyRankComparison?.previousSnapshotDate} → {item.snapshotDate}</p>}
             {fresh && needsMarketCapReview({ marketCapDeltaPct7d: displayMarketCapDeltaPct7d }) ? <p className="mt-2 text-caption font-semibold text-muted">큰 시총 변동 · 거래 외에 세대수 등 계산 입력의 변화도 확인이 필요해요.</p> : null}
             {chartComplexId && <PeriodAreaChart key={chartComplexId} complexId={String(chartComplexId)} />}
             <details key={"legacy-"+chartComplexId} className="my-4" onToggle={e=>setArchiveId(e.currentTarget.open && chartComplexId ? String(chartComplexId) : null)}>

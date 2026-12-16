@@ -51,7 +51,7 @@ export function HomeV2Terminal({
           <HomeV2LiveBoard initialEdition={edition} key={universeCode} universeCode={universeCode} universeLabel={universeLabel} universeUnavailable={universeUnavailable}>
             <div className="oy-home-feature"><FeaturedInsight /></div>
             <HomeV2MarketOverview key={universeCode} index={index} universeCode={universeCode} universeLabel={universeLabel} universeUnavailable={universeUnavailable}>
-              <HomeEditorialInsights mapCopy={edition?.copy} />
+              <HomeEditorialInsights />
             </HomeV2MarketOverview>
           </HomeV2LiveBoard>
         </Suspense>

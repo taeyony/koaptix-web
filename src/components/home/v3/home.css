@@ -68,9 +68,23 @@ body:has(.home-v3) > [data-testid="limited-beta-notice"] > div {
 .v3-hero-search form:focus-within { outline: 2px solid var(--ko-focus); outline-offset: 2px; }
 .v3-hero-search form input { font-size: 1rem; }
 .v3-hero-search form button[type="submit"] { min-height: 42px; border-radius: 3px; background: var(--ko-accent); color: var(--v3-accent-ink); padding-inline: 1.25rem; }
-.v3-hero-play { display: inline-flex; min-height: 36px; align-items: center; gap: .45rem; color: var(--ko-ink); font-weight: 620; font-size: .82rem; }
-.v3-hero-play span { color: var(--ko-accent); }
-.v3-hero-play:hover { text-decoration: underline; text-underline-offset: .25em; }
+.v3-hero-play {
+  display: inline-flex;
+  align-items: center;
+  gap: .65rem;
+  min-height: 44px;
+  margin-block-start: .85rem;
+  padding: .5rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--ko-accent) 40%, var(--ko-border));
+  border-radius: 8px;
+  background: var(--ko-accent-soft);
+  color: var(--ko-ink);
+  font-size: .92rem;
+  font-weight: 650;
+}
+.v3-hero-play span { color: var(--ko-accent); font-size: 1.1rem; line-height: 1; }
+.v3-hero-play:hover { border-color: var(--ko-accent); color: var(--ko-accent); }
+.v3-hero-play:focus-visible { outline: 2px solid var(--ko-focus); outline-offset: 3px; }
 @media (max-width: 760px) {
   .home-v3 { --v3-gutter: clamp(16px, 4.6vw, 28px); }
   body:has(.home-v3) > [data-testid="limited-beta-notice"] > div {

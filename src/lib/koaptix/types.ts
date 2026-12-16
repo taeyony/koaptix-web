@@ -126,7 +126,7 @@ export type DiscoveryWarning =
 
 export type DiscoveryCandidate = {
   estimatedCoverage?: number;
-  saleSummary?: {date:string; low:number; high:number};
+  saleSummary?: {asOf:string; date:string; low:number; high:number};
   nationalRankNote?: string;
   discoveryId: string;
   complexId: string;
@@ -231,6 +231,8 @@ export type RankingItem = import("./priceProvenance").PriceProvenance & {
   historySnapshotDate?: string | null;
   rankDelta7d: number | null;
   weeklyRankComparison?: WeeklyRankComparison | null;
+  /** Exact predecessor date only for confirmed entrants to a verified table. */
+  weeklyEntryDate?: string;
   rank_delta_w?: number | null;
 
   marketCapDelta7d?: number | null;

@@ -16,7 +16,7 @@ import type {
   DiscoveryCandidate,
   RankingItem,
   ComplexDetail,
-  RankMovement,
+  WeeklyRankComparisonMetadata,
 } from "../../lib/koaptix/types";
 import type {
   RegionAliasApiMetadata,
@@ -28,9 +28,9 @@ import { useBookmarks } from "../../hooks/useBookmarks";
 import ComparisonSheet from "./ComparisonSheet";
 import RankingDataDates, { publicationForBoard } from "./RankingDataDates";
 import { getComparisonFacts, getComparisonStartPath } from "../../lib/koaptix/comparisonFacts";
-import { usePublicationRefreshKey } from "./PublicationAutoRefresh";
+import { useInitialReadPending, usePublicationRefreshKey } from "./PublicationAutoRefresh";
 import { parseRankingSort, sortRankingItems, type RankingSort } from "../../lib/koaptix/rankingPresentation";
-import { commonRankMovement } from "../../lib/koaptix/weeklyRankComparison";
+import { commonRankMovement as normalizeRankMovement, verifiedWeeklyRank } from "../../lib/koaptix/weeklyRankComparison";
 import { parseComparisonIds, isComparisonDate } from "../../lib/koaptix/complexShare";
 import { matchesPublishedNameAndPlace, matchesStructuredDistrict, parseDistrictIdentity, resolveSidoFromUniverseCode } from "../../lib/koaptix/districtIdentity";
 import { readRefreshableRanking, requireNonRegressingPublication } from "../../lib/koaptix/publicBoardRefresh";
@@ -72,6 +72,7 @@ interface RankingBoardClientProps {
 type UniverseCodeValue = string;
 
 type RankingsApiResponse = {
+  weeklyRankComparison?: WeeklyRankComparisonMetadata;
   ok?: boolean;
   universeCode?: string;
   requestedUniverseCode?: string;
@@ -210,18 +211,6 @@ function parseMovementFilter(value?: string | null): MovementFilterKey {
   return "ALL";
 }
 
-function normalizeRankMovement(item: RankingItem): RankMovement | null {
-  if ("weeklyRankComparison" in item) {
-    return commonRankMovement(item);
-  }
-  const value = item.rankMovement ?? item.rank_movement;
-  if (value === "NEW" || value === "UP" || value === "DOWN" || value === "SAME") {
-    return value;
-  }
-
-  return null;
-}
-
 function formatSnapshotDate(value: string | null): string | null {
   const match = value?.match(/^(\d{4})-(\d{2})-(\d{2})/);
   return match ? `${match[1]}-${match[2]}-${match[3]}` : null;
@@ -306,7 +295,7 @@ function buildRankingPayload(
   expectedUniverseCode: string,
   requestedLimit: number,
 ): RankingBoardPayload {
-  const items = json.items ?? [];
+  const items = (json.items ?? []).map(item => verifiedWeeklyRank(item, json.weeklyRankComparison));
   const requestedUniverseCode =
     json.requestedUniverseCode ?? expectedUniverseCode;
   const renderedUniverseCode =
@@ -543,6 +532,7 @@ export function RankingBoardClient({
 }: RankingBoardClientProps) {
   const pathname = usePathname();
   const observedPublication = usePublicationRefreshKey();
+  const pendingEdition = useInitialReadPending();
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -952,6 +942,7 @@ export function RankingBoardClient({
   );
 
   useEffect(() => {
+    if (pendingEdition) return;
     if (!initializedFromServerRef.current) {
       initializedFromServerRef.current = true;
 
@@ -1133,6 +1124,7 @@ export function RankingBoardClient({
     apiBasePath,
     fetchBoardUniverse,
     getBoardCacheKey,
+    pendingEdition,
   ]);
 
   function handleUniverseChange(nextUniverseCode: string) {
@@ -1281,11 +1273,14 @@ export function RankingBoardClient({
   }, [requestedComparison, requestedComparisonSeed, requestedComparisonDate, requestedComparisonEvent, comparisonRequestKey, boardUniverseCode, boardDeliveryMeta, presentationBoardItems, isBoardLoading]);
 
   const fresh = currentRankingWeek(presentationBoardItems[0]?.snapshotDate);
+  const hasRankComparisons = fresh && presentationBoardItems.some(item => normalizeRankMovement(item) !== null);
+  // Bookmarked movement links must still show the current ranking when this week has no table.
+  const activeSort = !fresh || (!hasRankComparisons && rankingSort.startsWith("rank-")) ? "rank" : rankingSort;
   const filteredItems = useMemo(() => {
     if (shouldSuppressSearchResults) return [];
     let result = presentationBoardItems;
 
-    if (fresh && isWeeklyMovementFullBoard && selectedMovementFilter !== "ALL") {
+    if (hasRankComparisons && isWeeklyMovementFullBoard && selectedMovementFilter !== "ALL") {
       result = result.filter(
         (item) => normalizeRankMovement(item) === selectedMovementFilter,
       );
@@ -1326,10 +1321,10 @@ export function RankingBoardClient({
       result = result.filter((item) => bookmarks.includes(item.complexId));
     }
 
-    return sortRankingItems(result, fresh ? rankingSort : "rank");
+    return sortRankingItems(result, activeSort);
   }, [
-    presentationBoardItems, fresh,
-    rankingSort,
+    presentationBoardItems, hasRankComparisons,
+    activeSort,
     enableTierFilters,
     isWeeklyMovementFullBoard,
     selectedMovementFilter,
@@ -1360,7 +1355,7 @@ export function RankingBoardClient({
     }
 
     const hasMovementFilter =
-      isWeeklyMovementFullBoard && selectedMovementFilter !== "ALL";
+      hasRankComparisons && isWeeklyMovementFullBoard && selectedMovementFilter !== "ALL";
     const hasOtherLocalFilter =
       (enableTierFilters && selectedTierFilter !== "ALL") ||
       Boolean(districtQueryLocal) ||
@@ -1387,6 +1382,7 @@ export function RankingBoardClient({
     districtQueryLocal,
     enableTierFilters,
     filteredItems.length,
+    hasRankComparisons,
     isLoaded,
     isWeeklyMovementFullBoard,
     presentationBoardItems.length,
@@ -1611,13 +1607,14 @@ export function RankingBoardClient({
                   className="min-h-11 w-full rounded-lg border border-[var(--ko-border)] bg-surface px-3 py-2 text-input text-ink outline-none focus:border-accent" />
                 <button className="min-h-11 shrink-0 rounded-lg border border-[var(--ko-border)] px-3 font-semibold text-accent" type="submit">전체 단지 검색</button>
               </form>{regionalSearchLink}</div>
-              <label className="min-w-0"><span className="sr-only">랭킹 정렬</span><select aria-label="랭킹 정렬" className="ko-index-select min-h-11 w-full rounded-lg border border-[var(--ko-border)] px-3 py-2 text-control font-semibold" value={fresh ? rankingSort : "rank"} disabled={!fresh} onChange={event => setRankingSort(parseRankingSort(event.target.value))}>
-                <option value="rank">시가총액 순위순</option><option value="rank-up">순위가 많이 오른 순</option><option value="rank-down">순위가 많이 내린 순</option><option value="cap-up" disabled={!hasCapComparisons}>시총 증가율순{hasCapComparisons ? "" : " · 비교 준비 중"}</option><option value="cap-down" disabled={!hasCapComparisons}>시총 감소율순{hasCapComparisons ? "" : " · 비교 준비 중"}</option>
+              <label className="min-w-0"><span className="sr-only">랭킹 정렬</span><select aria-label="랭킹 정렬" className="ko-index-select min-h-11 w-full rounded-lg border border-[var(--ko-border)] px-3 py-2 text-control font-semibold" value={activeSort} disabled={!hasRankComparisons && !hasCapComparisons} onChange={event => setRankingSort(parseRankingSort(event.target.value))}>
+                <option value="rank">시가총액 순위순</option>{hasRankComparisons && <><option value="rank-up">순위가 많이 오른 순</option><option value="rank-down">순위가 많이 내린 순</option></>}<option value="cap-up" disabled={!hasCapComparisons}>시총 증가율순{hasCapComparisons ? "" : " · 비교 준비 중"}</option><option value="cap-down" disabled={!hasCapComparisons}>시총 감소율순{hasCapComparisons ? "" : " · 비교 준비 중"}</option>
               </select></label>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap gap-2" role="group" aria-label="공통 단지 순위 비교" data-testid="ranking-movement-filters">
-                {fresh && MOVEMENT_FILTER_OPTIONS.map(movement => <button key={movement.key} type="button" data-movement-filter={movement.key.toLowerCase()} aria-pressed={selectedMovementFilter === movement.key} onClick={() => setSelectedMovementFilter(movement.key)} className={`min-h-11 rounded-lg border px-3 py-2 text-control font-semibold ${selectedMovementFilter === movement.key ? "border-accent bg-[var(--ko-accent-soft)] text-accent" : "border-[var(--ko-border)] bg-surface text-muted"}`}>{movement.label}</button>)}
+                {fresh && !hasRankComparisons && !boardPending && <span role="status" className="text-caption text-muted">7일 전 같은 기준의 순위표를 확인할 수 없어 현재 순위만 표시해요.</span>}
+                {hasRankComparisons && MOVEMENT_FILTER_OPTIONS.map(movement => <button key={movement.key} type="button" data-movement-filter={movement.key.toLowerCase()} aria-pressed={selectedMovementFilter === movement.key} onClick={() => setSelectedMovementFilter(movement.key)} className={`min-h-11 rounded-lg border px-3 py-2 text-control font-semibold ${selectedMovementFilter === movement.key ? "border-accent bg-[var(--ko-accent-soft)] text-accent" : "border-[var(--ko-border)] bg-surface text-muted"}`}>{movement.label}</button>)}
               </div>
               <div className="flex flex-wrap items-center gap-3 text-caption text-muted">
                 {boardPending ? <span role="status">랭킹 불러오는 중</span> : null}
@@ -1746,7 +1743,7 @@ export function RankingBoardClient({
                 </span>
               </div>
               <div className="grid grid-cols-4 gap-2 sm:flex sm:flex-wrap">
-                {fresh && MOVEMENT_FILTER_OPTIONS.map((movement) => {
+                {hasRankComparisons && MOVEMENT_FILTER_OPTIONS.map((movement) => {
                   const isActive = selectedMovementFilter === movement.key;
 
                   return (
@@ -1769,8 +1766,8 @@ export function RankingBoardClient({
               </div>
               <label className="mt-3 flex flex-wrap items-center gap-3 text-control text-slate-300">
                 정렬
-                <select aria-label="랭킹 정렬" className="ko-index-select min-h-11 max-w-full rounded-lg border border-[var(--ko-border)] px-3 py-2 font-semibold text-ink" value={fresh ? rankingSort : "rank"} disabled={!fresh} onChange={event => setRankingSort(parseRankingSort(event.target.value))}>
-                  <option value="rank">시가총액 순위순</option><option value="rank-up">순위가 많이 오른 순</option><option value="rank-down">순위가 많이 내린 순</option><option value="cap-up">시총 증가율이 큰 순</option><option value="cap-down">시총 감소율이 큰 순</option>
+                <select aria-label="랭킹 정렬" className="ko-index-select min-h-11 max-w-full rounded-lg border border-[var(--ko-border)] px-3 py-2 font-semibold text-ink" value={activeSort} disabled={!hasRankComparisons && !hasCapComparisons} onChange={event => setRankingSort(parseRankingSort(event.target.value))}>
+                  <option value="rank">시가총액 순위순</option>{hasRankComparisons && <><option value="rank-up">순위가 많이 오른 순</option><option value="rank-down">순위가 많이 내린 순</option></>}<option value="cap-up">시총 증가율이 큰 순</option><option value="cap-down">시총 감소율이 큰 순</option>
                 </select>
               </label>
               <p className="mt-2 text-caption text-slate-400">{fresh ? "변동은 7일 전과 비교해요." : "기준일의 공표 순위순으로 표시해요."}</p>
@@ -1890,7 +1887,7 @@ export function RankingBoardClient({
 
           {(districtQueryLocal ||
             searchQuery ||
-            (isWeeklyMovementFullBoard && selectedMovementFilter !== "ALL") ||
+            (hasRankComparisons && isWeeklyMovementFullBoard && selectedMovementFilter !== "ALL") ||
             (enableTierFilters && selectedTierFilter !== "ALL")) && (
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <span className="text-caption uppercase tracking-label text-slate-500">
@@ -1909,7 +1906,7 @@ export function RankingBoardClient({
                   </div>
                 )}
 
-                {isWeeklyMovementFullBoard &&
+                {hasRankComparisons && isWeeklyMovementFullBoard &&
                   selectedMovementFilter !== "ALL" && (
                     <div className="flex items-center gap-1 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1 text-caption font-semibold text-cyan-200">
                       <span>{MOVEMENT_FILTER_OPTIONS.find((option) => option.key === selectedMovementFilter)?.label}</span>

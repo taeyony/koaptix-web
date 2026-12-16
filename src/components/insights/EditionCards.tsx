@@ -18,28 +18,34 @@ export function FeaturedInsight() {
     </Link>
   </aside>;
 }
-export function ArticleCard({ article, source = "index", mapCopy }: { article: Insight; source?: string; mapCopy?: string }) {
+export function ArticleCard({ article, source = "index" }: { article: Insight; source?: string }) {
   const href = insightPath(article);
+  const showLatestMap = source === "recent" && article.slug === "capital-across-the-published-map";
   return (
     <article className="oy-card">
       <Link className="oy-card-link" href={href} prefetch={false} aria-label={article.title}
         data-insight-action={source} data-insight-slug={article.slug}>
         <span className="oy-category">{article.category}</span>
         <h3>{article.title}</h3>
-        <p>{source === "recent" && article.slug === "capital-across-the-published-map" ? (mapCopy ?? "현재 공표판의 지역별 합계를 확인하고 있어요.") : article.summary}</p>
+        <p>{article.summary}</p>
       </Link>
       <div className="oy-card-footer">
-        <small><Byline article={article}/></small>
+        <small><Byline article={article}/>{showLatestMap && " 발행"}</small>
+        {showLatestMap && (
+          <Link className="oy-card-map" href="/map?universe=KOREA_ALL" prefetch={false}>
+            최신 지도 보기 <span aria-hidden="true">↗</span>
+          </Link>
+        )}
         {source === "index" && !isEditorialPreview && <InsightShare title={article.title} url={insightsOrigin + href}/>}
       </div>
     </article>
   );
 }
-export function HomeEditorialInsights({ mapCopy }: { mapCopy?: string }) {
+export function HomeEditorialInsights() {
   const featured=getFeatured();
   const recent=getInsights().filter(a=>a.slug!==featured?.slug).slice(0,3);
   return <section id="koaptix-insights" tabIndex={-1} className="oy-recent" aria-labelledby="editorial-title">
     <div className="oy-section-head"><div><span className="oy-category">KOAPTIX INSIGHTS</span><h2 id="editorial-title">코앱틱스의 생각</h2></div><Link href="/insights">전체 글 보기 ↗</Link></div>
-    <div className="oy-cards">{recent.map(a=><ArticleCard key={a.slug} article={a} source="recent" mapCopy={mapCopy}/>)}</div>
+    <div className="oy-cards">{recent.map(a=><ArticleCard key={a.slug} article={a} source="recent"/>)}</div>
   </section>;
 }

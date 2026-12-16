@@ -2,8 +2,8 @@
 
 import { PriceOrigin } from "./PriceOrigin";
 import { formatMarketCapKrw } from "../../lib/formatters";
-import type { RankMovement, RankingItem } from "../../lib/koaptix/types";
-import { commonRankDelta, commonRankMovement, commonRankTransition, needsMarketCapReview } from "../../lib/koaptix/weeklyRankComparison";
+import type { RankingItem } from "../../lib/koaptix/types";
+import { commonRankDelta, commonRankMovement as getAuthoritativeMovement, commonRankTransition, needsMarketCapReview } from "../../lib/koaptix/weeklyRankComparison";
 import { formatPublicLocation } from "../../lib/koaptix/districtIdentity";
 import { publicComplexName } from "../../lib/koaptix/rankingPresentation";
 import { currentRankingWeek } from "../../lib/koaptix/weeklyFreshness";
@@ -19,23 +19,6 @@ interface RankingCardProps {
   isCompared?: boolean;
   variant?: "default" | "full-board";
   currentSnapshotDate?: string | null;
-}
-
-type RankingItemWeeklyMeta = {
-  rankMovement?: string | null;
-  previousRankAll?: number | null;
-};
-
-function getAuthoritativeMovement(item: RankingItem): RankMovement | null {
-  if ("weeklyRankComparison" in item) {
-    return commonRankMovement(item);
-  }
-  const value = item.rankMovement ?? item.rank_movement;
-  if (value === "NEW" || value === "UP" || value === "DOWN" || value === "SAME") {
-    return value;
-  }
-
-  return null;
 }
 
 function toUtcDateOnly(value: string | null | undefined): number | null {
@@ -76,20 +59,19 @@ export function RankingCard({
   currentSnapshotDate = null,
 }: RankingCardProps) {
   const fresh = currentRankingWeek(item.snapshotDate) && (!currentSnapshotDate || currentSnapshotDate === item.snapshotDate);
-  const weeklyMeta = item as RankingItem & RankingItemWeeklyMeta;
   const referenceWeek = fresh ? getWeeklyReferenceChange(item) : null;
-
-  const hasWeeklyDelta = typeof item.rankDelta7d === "number";
-  const isUp = typeof item.rankDelta7d === "number" && item.rankDelta7d > 0;
-  const isDown = typeof item.rankDelta7d === "number" && item.rankDelta7d < 0;
-  const isNew = weeklyMeta.rankMovement === "NEW" && !hasWeeklyDelta;
+  const movement = fresh ? getAuthoritativeMovement(item) : null;
+  const rankDelta = fresh ? commonRankDelta(item) : null;
+  const isUp = movement === "UP";
+  const isDown = movement === "DOWN";
+  const isNew = movement === "NEW";
 
   const momentumText = isNew
     ? "새로 진입"
     : isUp
-      ? `▲ ${item.rankDelta7d ?? 0}`
+      ? `▲ ${rankDelta ?? 0}`
       : isDown
-        ? `▼ ${Math.abs(item.rankDelta7d ?? 0)}`
+        ? `▼ ${Math.abs(rankDelta ?? 0)}`
         : "—";
 
   const momentumColor = isNew
@@ -100,33 +82,17 @@ export function RankingCard({
         ? "text-rose-500"
         : "text-slate-500";
 
-  const weeklyHint =
-    isNew || (!hasWeeklyDelta && weeklyMeta.previousRankAll == null)
-      ? "지난주와 비교할 자료가 없어요"
-      : null;
+  const weeklyHint = movement === null ? "지난주와 비교할 자료가 없어요" : null;
 
   const locationText = formatPublicLocation(item);
   const displayName = publicComplexName(item.name);
 
   if (variant === "full-board") {
-    const movement = getAuthoritativeMovement(item);
-    const previousRank = item.previousRankAll ?? item.previous_rank_all ?? null;
-    const rankDelta = "weeklyRankComparison" in item ? commonRankDelta(item) :
-      typeof item.rankDelta7d === "number"
-        ? item.rankDelta7d
-        : typeof item.rank_delta_w === "number"
-          ? item.rank_delta_w
-          : null;
-    const movementContext = "weeklyRankComparison" in item
-      ? commonRankTransition(item) ?? "공통 단지 비교 자료 없음"
-      : movement === "NEW"
-        ? `현재 ${item.rank}위`
-        : previousRank !== null
-          ? `이전 ${previousRank}위 → 현재 ${item.rank}위`
-          : `현재 ${item.rank}위`;
+    const previousRank = rankDelta === null ? null : item.previousRankAll ?? item.previous_rank_all ?? null;
+    const movementContext = commonRankTransition(item);
     const movementLabel =
       movement === "NEW"
-        ? "weeklyRankComparison" in item ? "전주 대상에 없던 단지" : "새로 진입"
+        ? "전주 대상에 없던 단지"
         : movement === "SAME"
           ? "순위 그대로"
           : movement === "UP"
@@ -252,11 +218,11 @@ export function RankingCard({
               data-testid="ranking-weekly-rank-movement"
             >
               <p className="text-caption font-semibold uppercase tracking-label opacity-70">
-                {"weeklyRankComparison" in item ? "공통 단지 순위 변화" : "공표 순위 차이"}
+                공통 단지 순위 변화
               </p>
-              <p className="mt-1 break-words text-caption font-medium tabular-nums opacity-80 sm:text-xs">
+              {movementContext && <p className="mt-1 break-words text-caption font-medium tabular-nums opacity-80 sm:text-xs">
                 {movementContext}
-              </p>
+              </p>}
               <p className="mt-1 text-sm font-extrabold tabular-nums sm:text-base">
                 {movementLabel}
               </p>

@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { restoredVisit, restoreReadingPosition, saveReleaseVisit } from "../../hooks/useReleaseState";
-import { checkSiteRelease, installedRelease, releaseChanged } from "../../lib/koaptix/siteRelease";
+import { checkSiteRelease, installedRelease, isPublicationPaused, releaseChanged } from "../../lib/koaptix/siteRelease";
 import styles from "./SiteUpdateNotice.module.css";
 
 export function SiteUpdateNotice() {
@@ -26,6 +26,7 @@ export function SiteUpdateNotice() {
       setMessage("");
     };
     const check = () => {
+      if (isPublicationPaused()) return;
       void checkSiteRelease().then(next => {
         if (active && next) setAvailable(next === installedRelease ? null : next);
       });

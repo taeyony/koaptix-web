@@ -1,11 +1,3 @@
-@font-face {
-  font-family: "Pretendard Variable";
-  src: url("/fonts/pretendard/PretendardVariable.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 45 920;
-  font-display: swap;
-}
-
 /* Shared by the home, ranking board and their portal dialogs. */
 :root {
   --ko-font-ui: "Pretendard Variable", -apple-system, BlinkMacSystemFont,

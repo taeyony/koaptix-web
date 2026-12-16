@@ -112,12 +112,21 @@
 .v3-market-grid .ko-icon-button { font-size: .8rem; }
 .v3-market-grid .ko-table-row button[aria-pressed] { border-radius: .25rem; }
 
-.v3-market-grid .ko-capital-map-content {
-  align-items: center;
+.home-v3 .v3-market-grid > #capital-map {
   padding: .85rem;
   border: 1px solid var(--ko-border);
   background: var(--ko-surface);
+}
+.v3-market-grid .ko-capital-map-content {
+  align-items: center;
+  border-block-start: 1px solid var(--ko-border);
+  padding-block-start: .85rem;
   gap: 1rem;
+}
+.v3-market-grid .ko-capital-map :is([data-peak-complex], p) {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 .v3-market-grid .ko-capital-map-figure {
   --v3-map-low: color-mix(in srgb, var(--ko-accent) 25%, var(--ko-surface));

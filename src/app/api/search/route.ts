@@ -1,7 +1,10 @@
 import { readPublicResponse } from "../../../lib/koaptix/publicationReadCache.server";
+import { searchTop100 } from "../../../lib/koaptix/top100Search.server";
+import { exactName } from "../../../lib/koaptix/searchResults";
 import { reviewName } from "../../../lib/koaptix/rentalReview.server";
 import { getCurrentDirectory } from "../../../lib/koaptix/currentDirectory.server";
 import { getLocalSaleSnapshot } from "../../../lib/koaptix/complexFacts.server";
+import { ARCHIVED_SALES_AS_OF } from "../../../lib/koaptix/salePresentation";
 import { readPriceProvenance } from "../../../lib/koaptix/priceProvenance";
 import { withVerifiedPropertyProfile } from "../../../lib/koaptix/verifiedPropertyProfile";
 import { NextRequest, NextResponse } from "next/server";
@@ -2454,7 +2457,7 @@ async function currentDiscoveryPrice(candidates: DiscoveryCandidate[]) {
       rank === undefined ? edition.date + " 전국 순위 미포함" : edition.date + " 전국 " + rank + "위";
     const estimate = rank === undefined ? findEstimate(String(candidate.complexId), edition?.edition) : undefined;
     return {...candidate, nationalRankNote, ...(estimate ? {estimatedCoverage:estimate.coverage} : {}),
-      ...(latest ? {saleSummary: {date: latest.contractDate, low: latest.minPriceManwon, high: latest.maxPriceManwon}} : {})};
+      ...(latest ? {saleSummary: {asOf: ARCHIVED_SALES_AS_OF, date: latest.contractDate, low: latest.minPriceManwon, high: latest.maxPriceManwon}} : {})};
   };
 }
 
@@ -2635,7 +2638,10 @@ async function readLive(request: NextRequest) {
     const previewSource = autocomplete && !regionResolution.effectiveRegionScope &&
       !isStrictRegionIntentQuery(queryClassification.normalizedQuery)
       ? await loadSourceItems(requestedUniverseCode) : null;
-    const autocompletePreview = Boolean(!districtScope && !qualified && !scopedHits.length && previewSource && filterItemsByQuery(previewSource.items, effectiveQuery).length);
+    const previewTop = previewSource && supportedScope
+      ? searchTop100(previewSource, effectiveQuery, districtScope) : [];
+    const autocompletePreview = Boolean(!districtScope && !qualified && !scopedHits.length && previewSource && filterItemsByQuery(previewSource.items, effectiveQuery).length)
+      || Boolean(!districtScope && !qualified && previewTop.length);
     let nameLookupFailed = false;
     const [localSource, namedMatches] = await Promise.all([
       previewSource ? Promise.resolve(previewSource) : loadSourceItems(requestedUniverseCode),
@@ -2654,6 +2660,9 @@ async function readLive(request: NextRequest) {
           return [] as PublishedNameSearchRow[];
         }),
     ]);
+    // These are links to the separate national list, never seeds for the official board or sales.
+    const top100Matches = (previewSource ? previewTop : boardSearch || !supportedScope ? [] :
+      searchTop100(localSource, effectiveQuery, districtScope)).slice(0, limit);
     const localPool = regionalQuery
       ? localSource.items.filter(item => regionalQuery.districts.includes(item.sigunguName ?? "") &&
         (!regionalQuery.locality || item.legalDongName === regionalQuery.locality || matchesComplexNameQuery(item.name, effectiveQuery)))
@@ -2838,9 +2847,12 @@ async function readLive(request: NextRequest) {
     const suppressUnscopedKoreaRankedResults =
       requestedUniverseCode === DEFAULT_UNIVERSE_CODE &&
       regionResolution.effectiveRegionScope !== null;
+    // Sort before either window is cut. A later exact match must survive the limit.
+    const exactFirst = (a: RankingItem, b: RankingItem) =>
+      Number(exactName(b.name, effectiveQuery)) - Number(exactName(a.name, effectiveQuery));
     let localItems: RankingItem[] = suppressUnscopedKoreaRankedResults
       ? []
-      : rankedCandidateItems.slice(0, limit);
+      : rankedCandidateItems.sort(exactFirst).slice(0, limit);
 
     if (
       scopedRankAuthorityFailure === null &&
@@ -2861,6 +2873,7 @@ async function readLive(request: NextRequest) {
             rankedCandidateItems,
             regionResolution.effectiveRegionScope!,
           );
+        scopedRankedResult.items.sort(exactFirst);
         localItems = scopedRankedResult.items.slice(0, limit);
         localItems = selectMatchingPublicationItems(
           localItems,
@@ -2905,9 +2918,9 @@ async function readLive(request: NextRequest) {
             ),
             localSource,
           );
-    const rankedIds = new Set([...localItems, ...globalItems, ...rankedCandidateItems].map(item => item.complexId));
+    const rankedIds = new Set([...localItems, ...globalItems, ...rankedCandidateItems, ...top100Matches].map(item => item.complexId));
     const knownCandidates = scopedHits.filter(hit => !rankedIds.has(hit.id)).map(directoryCard);
-    const fastPreview = Boolean(previewSource && filterItemsByQuery(previewSource.items, effectiveQuery).length);
+    const fastPreview = previewTop.length > 0 || Boolean(previewSource && filterItemsByQuery(previewSource.items, effectiveQuery).length);
     const previousCandidates = nameLookupFailed || fastPreview ? [] : await loadDiscoveryCandidates(
       effectiveQuery,
       requestedUniverseCode,
@@ -2927,8 +2940,10 @@ async function readLive(request: NextRequest) {
     const discoveryCandidates = dedupeDiscoveryByComplexId([
       ...knownCandidates,
       ...previousCandidates.filter(candidate => !plan || fitsLocation(plan, candidate.sigunguName ?? "", candidate.umdName ?? "")),
-    ], rankedIds).slice(0, limit);
-    if (nameLookupFailed && localItems.length === 0 && discoveryCandidates.length === 0) {
+    ], rankedIds).sort((a, b) =>
+      Number(exactName(b.displayName, effectiveQuery)) - Number(exactName(a.displayName, effectiveQuery))
+    ).slice(0, limit);
+    if (nameLookupFailed && !top100Matches.length && localItems.length === 0 && discoveryCandidates.length === 0) {
       throw new Error("SEARCH_NAME_LOOKUP_FAILED");
     }
 
@@ -2946,11 +2961,12 @@ async function readLive(request: NextRequest) {
         requestedUniverseCode,
         renderedUniverseCode: requestedUniverseCode,
         requestedLimit: limit,
-        resultCount: localItems.length,
+        resultCount: new Set([...top100Matches, ...localItems].map(row => row.complexId)).size,
         source: localSource.source,
         cacheState: localSource.cacheState,
         fallbackMode: localSource.fallbackMode,
-        resultOrder: ["localItems", "globalItems"],
+        resultOrder: top100Matches.length ? ["top100Matches", "localItems", "globalItems"] : ["localItems", "globalItems"],
+        ...(top100Matches.length ? { top100Matches } : {}),
         autocompletePreview,
         localItems,
         globalItems,

@@ -1,9 +1,13 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { useEffect, useState } from "react";
 import { SPECIAL_CITY, REGION_DIRECTORY, isRegionalBoard } from "../../lib/koaptix/jeonnamGwangju";
 import Link from "next/link";
-import type { PublishedMapSummary } from "../../lib/koaptix/mapPresentation";
+import { detailMapPath, mapDirectory, summarizePublishedMap, type MapDirectory } from "../../lib/koaptix/mapPresentation";
+import { useInitialReadPending, usePublicationRefreshKey } from "./PublicationAutoRefresh";
+import { MapProvinceList } from "./MapProvinceList";
+import type { MapPayload } from "./v2/CapitalMapV2";
 import { useRouter } from "next/navigation";
 import { getMapUniverseRegistry, getUniverseLabel, resolveUniverseRequest } from "../../lib/koaptix/universes";
 import type { RankingItem } from "../../lib/koaptix/types";
@@ -17,12 +21,40 @@ const ExistingNeonMap = dynamic(() => import("./NeonMap").then((module) => modul
   loading: () => <p className="flex min-h-[520px] items-center justify-center p-6 text-ink" role="status">상세 지도 화면을 준비하고 있어요…</p>,
 });
 
-export function NeonMapPage({universe, summary}: {universe: string | null; summary: PublishedMapSummary | null}) {
+export function NeonMapPage({universe, initialDirectory}: {universe: string | null; initialDirectory: MapDirectory | null}) {
   const router = useRouter();
   const resolution = resolveUniverseRequest(universe, { capability: "map" });
   const code = resolution.requestedUniverseCode;
   const available = !resolution.universeUnavailable;
   const configured = Boolean(process.env.NEXT_PUBLIC_KAKAO_MAP_API_KEY);
+  const edition = usePublicationRefreshKey();
+  const pending = useInitialReadPending();
+  const [latest, setLatest] = useState<MapDirectory | null>(null);
+  const [failedEdition, setFailedEdition] = useState<string | null>(null);
+  const summary = [latest, initialDirectory].find(row =>
+    row && row.universeCode === code && (!edition || row.edition === edition));
+
+  // With the SDK enabled, reuse NeonMap's normal publication-checked read.
+  // Without it, only retry when the server had no matching public sample.
+  useEffect(() => {
+    if (!available || configured || summary || pending) return;
+    const controller = new AbortController();
+    let active = true;
+    const timeout = window.setTimeout(() => controller.abort(), 10_000);
+    void fetch(detailMapPath(code),
+      { signal: controller.signal, cache: "no-store" }).then(async response => {
+        if (!response.ok) throw Error("Map unavailable");
+        const payload: MapPayload = await response.json();
+        const stamp = [payload.publication_version, payload.generation_id, payload.publication_event_id, payload.published_at].join(":");
+        const valid = summarizePublishedMap(payload, code);
+        if (!valid || !payload.items || !payload.publication_version || !payload.generation_id ||
+            !payload.publication_event_id || !payload.published_at || (edition && stamp !== edition)) {
+          throw Error("Incomplete or stale map");
+        }
+        if (active) setLatest(mapDirectory(payload.items, valid, stamp));
+      }).catch(() => { if (active) setFailedEdition(edition); }).finally(() => window.clearTimeout(timeout));
+    return () => { active = false; controller.abort(); window.clearTimeout(timeout); };
+  }, [available, configured, summary, pending, code, edition]);
 
   const regionControl = <label className="flex min-w-0 items-center gap-2 text-sm font-semibold">
     <span className="sr-only">표시 지역</span>
@@ -46,13 +78,19 @@ export function NeonMapPage({universe, summary}: {universe: string | null; summa
           <Link className="ko-text-link" href={"/ranking?" + new URLSearchParams({ universe: available ? code : "KOREA_ALL" })}>랭킹 보기 ↗</Link>
         </nav>
       </header>
+      {available && summary ? <MapProvinceList directory={summary} /> : null}
       {!available ? <div>{regionControl}<p className="rounded-xl border border-[var(--ko-border)] p-6">이 지역의 상세 지도는 아직 공개되지 않았어요. 위에서 다른 지역을 선택해 주세요.</p></div>
         : !configured ? <section className="rounded-xl border border-[var(--ko-border)] p-6" data-testid="neon-map-connection-unavailable">
           <h2 className="text-xl font-bold">현재 환경에서 카카오 지도 연결을 사용할 수 없어요.</h2>
+          {!summary ? <p role="status">{failedEdition === edition
+            ? "지역별 목록을 불러오지 못했어요. 잠시 후 새로고침해 주세요." : "지역별 목록을 불러오고 있어요…"}</p> : null}
           <p className="my-3 text-muted">단지 검색과 공개 랭킹은 계속 확인할 수 있어요.</p>
           {regionControl}
           <HomeV2Search universeCode={code} />
-        </section> : <ExistingNeonMap key={code} items={EMPTY_ITEMS} toolbar={<>{regionControl}<div className="ko-neon-theme"><ThemeToggle /></div></>} />}
+        </section> : <div className="min-h-[500px] flex-1">
+          <ExistingNeonMap key={code} items={EMPTY_ITEMS} onDirectory={setLatest}
+            toolbar={<>{regionControl}<div className="ko-neon-theme"><ThemeToggle /></div></>} />
+        </div>}
     </div>
   </main>;
 }

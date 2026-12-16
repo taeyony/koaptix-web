@@ -6,7 +6,7 @@ import { formatMarketCapKrw } from "../../../lib/formatters";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { usePublicationRefreshKey } from "../PublicationAutoRefresh";
+import { useInitialReadPending, usePublicationRefreshKey } from "../PublicationAutoRefresh";
 import { useRouter } from "next/navigation";
 
 import { useBookmarks } from "../../../hooks/useBookmarks";
@@ -18,7 +18,7 @@ import ComparisonSheet from "../ComparisonSheet";
 import RankingDataDates, { publicationForBoard } from "../RankingDataDates";
 import { getHomeUniverseRegistry } from "../../../lib/koaptix/universes";
 import { formatRankMovement, selectMovementHighlights } from "../../../lib/koaptix/rankingPresentation";
-import { commonRankDelta } from "../../../lib/koaptix/weeklyRankComparison";
+import { commonRankDelta, verifiedWeeklyRank } from "../../../lib/koaptix/weeklyRankComparison";
 import { HomeV2MovementTicker } from "./HomeV2MovementTicker";
 import { currentRankingWeek } from "../../../lib/koaptix/weeklyFreshness";
 import { getWeeklyReferenceChange } from "../../../lib/koaptix/weeklyReferenceChange";
@@ -91,6 +91,7 @@ export function HomeV2LiveBoard({ universeCode, universeLabel, universeUnavailab
 }) {
   const router = useRouter();
   const observedPublication = usePublicationRefreshKey();
+  const pendingEdition = useInitialReadPending();
   const publicationKey = observedPublication || (universeCode === "KOREA_ALL" ? nationalBoardMinimum : "");
   const [retryKey, setRetryKey] = useState(0);
   const [comparisonItems, setComparisonItems] = useState<RankingItem[]>([]);
@@ -114,7 +115,7 @@ export function HomeV2LiveBoard({ universeCode, universeLabel, universeUnavailab
   const [nationalWatchlistState, setNationalWatchlistState] = useState<"pending" | "ready" | "error">("pending");
 
   useEffect(() => {
-    if (universeUnavailable) return;
+    if (pendingEdition || universeUnavailable) return;
     const controller = new AbortController();
     let active = true;
     const timeout = window.setTimeout(() => controller.abort(), 15_000);
@@ -140,6 +141,7 @@ export function HomeV2LiveBoard({ universeCode, universeLabel, universeUnavailab
           if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
           const publication = readRefreshableRanking(payload, universeCode, fullBoardNeeded ? 1000 : 10, publicationKey, acceptedPublications.current[universeCode]);
           acceptedPublications.current[universeCode] = publication;
+          payload.items = payload.items.map(item => verifiedWeeklyRank(item, payload.weeklyRankComparison));
           // Preserve the publication originally selected for comparison.
           setState({
             status: "ready",
@@ -167,7 +169,7 @@ export function HomeV2LiveBoard({ universeCode, universeLabel, universeUnavailab
       window.clearTimeout(timeout);
       controller.abort();
     };
-  }, [retryKey, universeCode, universeUnavailable, publicationKey, fullBoardNeeded]);
+  }, [retryKey, universeCode, universeUnavailable, publicationKey, fullBoardNeeded, pendingEdition]);
 
   const items = state.items;
   const boardDate = state.metadata ? state.metadata.latestBoardDate ?? state.metadata.snapshot_date ?? null : initialEdition?.snapshotDate ?? null;
@@ -179,7 +181,7 @@ export function HomeV2LiveBoard({ universeCode, universeLabel, universeUnavailab
   const watchlistPending = waitingFull || (needsNationalWatchlist && nationalWatchlistState === "pending");
   const watchlistError = state.status === "error" || (needsNationalWatchlist && nationalWatchlistState === "error");
   useEffect(() => {
-    if (!needsNationalWatchlist) return;
+    if (pendingEdition || !needsNationalWatchlist) return;
     const controller = new AbortController();
     let active = true;
     const timeout = window.setTimeout(() => controller.abort(), 15_000);
@@ -191,13 +193,14 @@ export function HomeV2LiveBoard({ universeCode, universeLabel, universeUnavailab
           if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
           const publication = readRefreshableRanking(payload, "KOREA_ALL", 1000, publicationKey, acceptedPublications.current.KOREA_ALL);
           acceptedPublications.current.KOREA_ALL = publication;
+          payload.items = payload.items.map(item => verifiedWeeklyRank(item, payload.weeklyRankComparison));
           setNationalItems(payload.items); setNationalPayload(payload); setNationalWatchlistState("ready");
         }
       })
       .catch(() => { if (active) setNationalWatchlistState("error"); })
       .finally(() => window.clearTimeout(timeout));
     return () => { active = false; window.clearTimeout(timeout); controller.abort(); };
-  }, [needsNationalWatchlist, retryKey, publicationKey]);
+  }, [needsNationalWatchlist, retryKey, publicationKey, pendingEdition]);
   const visibleItems = items.slice(0, 10);
   const rising = useMemo(
     () =>
@@ -270,7 +273,7 @@ export function HomeV2LiveBoard({ universeCode, universeLabel, universeUnavailab
             </p>
           </div>
           <Link
-            href={rankingHref}
+            href={rankingHref} prefetch={false}
             className="ko-text-link inline-flex items-center gap-3 self-start border-b border-[var(--ko-ink)] pb-1 text-xs font-semibold uppercase tracking-label text-ink transition hover:border-accent hover:text-accent"
           >
             전체 랭킹 열기 <span aria-hidden="true">↗</span>
@@ -297,8 +300,8 @@ export function HomeV2LiveBoard({ universeCode, universeLabel, universeUnavailab
             onChange={code => router.push(publishedDirectoryHref({ universe: code }))} />
         </div>
         <nav aria-label="지역 목록 보기" className="mt-3 flex flex-wrap gap-2 text-sm font-semibold">
-          <Link href={rankingHref} aria-current="true" className="inline-flex min-h-11 items-center rounded-lg border border-accent bg-[var(--ko-accent-soft)] px-3 text-accent">공표 순위</Link>
-          <Link href={complexDirectoryHref({ universe: universeCode, order: "amount" })} className="inline-flex min-h-11 items-center rounded-lg border border-[var(--ko-border)] px-3 text-muted hover:text-ink">산정 금액순</Link>
+          <Link href={rankingHref} prefetch={false} aria-current="true" className="inline-flex min-h-11 items-center rounded-lg border border-accent bg-[var(--ko-accent-soft)] px-3 text-accent">공표 순위</Link>
+          <Link href={complexDirectoryHref({ universe: universeCode, order: "amount" })} prefetch={false} className="inline-flex min-h-11 items-center rounded-lg border border-[var(--ko-border)] px-3 text-muted hover:text-ink">산정 금액순</Link>
         </nav>
         {universeUnavailable ? <p className="py-6 text-sm text-muted">이 지역의 랭킹은 아직 준비 중이에요. 다른 지역도 찾아보세요.</p> : null}
         {comparisonItems.length ? <div className="sticky top-4 z-20 mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-accent bg-surface p-3 text-control text-ink">

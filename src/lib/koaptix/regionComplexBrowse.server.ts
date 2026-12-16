@@ -8,6 +8,8 @@ import { DEFAULT_UNIVERSE_CODE, getUniverseLabel } from "./universes";
 import { SPECIAL_CITY, specialCityNames } from "./jeonnamGwangju";
 import publishedOnly from "./data/directory-published-only.json";
 import { matchesComplexNameQuery } from "./nameSearch";
+import { exactName, top100Href } from "./searchResults";
+import { searchTop100 } from "./top100Search.server";
 import { regionalSubtotals } from "./regionalSubtotals.server";
 
 const pageSize = 30;
@@ -70,6 +72,8 @@ export function browseRegionComplexes(filters: DirectoryFilters, page: number, c
   const activeDistrict = matches.length === 1 ? matches[0] : district;
   const local = district ? scoped.filter(hit => hit.districtCode && matches.length === 1 && districtLabel(hit) === activeDistrict) : scoped;
   const query = q.trim();
+  const topMatches = new Map((asOf || !query || (district && matches.length !== 1) ? [] :
+    searchTop100(current?.edition, query, scope, activeDistrict)).map(hit => [hit.complexId, hit]));
   const searchIds = query ? new Set(searchVerifiedDirectory(query,scope,activeDistrict,false).hits.map(hit => hit.id)) : null;
   const terms = query.toLowerCase().normalize("NFC").split(/\s+/);
   const placeTerms = terms.map(word => {
@@ -78,7 +82,7 @@ export function browseRegionComplexes(filters: DirectoryFilters, page: number, c
     return {word, province, prefix};
   });
   const found = !searchIds ? local : local.filter(hit => {
-    if (searchIds.has(hit.id) || terms.join("") === hit.name.toLowerCase().normalize("NFC").replace(/\s+/g,"")) return true;
+    if (topMatches.has(hit.id) || searchIds.has(hit.id) || exactName(hit.name, query)) return true;
     const places = (districtLabel(hit) + " " + hit.locality).split(/\s+/);
     const nameTerms = placeTerms.filter(({word, province, prefix}) => {
       if (places.some(place => place === word || placeStem(place) === word)) return false;
@@ -91,6 +95,12 @@ export function browseRegionComplexes(filters: DirectoryFilters, page: number, c
     return Boolean((hit.publication || hit.currentOnly) && matchesComplexNameQuery(hit.name, nameTerms.join(" ")));
   });
 
+  // An estimate-only site can be absent from both the sales directory and the official board.
+  for (const row of topMatches.values()) {
+    if (!found.some(hit => hit.id === row.complexId)) {
+      found.push({id:row.complexId, name:row.name, district:row.location, locality:"", trade:false});
+    }
+  }
   // Latest mode compares the newest dated amount for each site; a selected date is strictly historical.
   const byAmount = filters.order === "amount";
   const lookUpDates = byAmount ? [...dates].sort((a,b) => directoryDateLabel(b).date.localeCompare(directoryDateLabel(a).date)) : dates;
@@ -119,15 +129,20 @@ export function browseRegionComplexes(filters: DirectoryFilters, page: number, c
     }
   }
   const ordered = byAmount || asOf ? [...found].sort((a,b) => (amounts.get(b.id) ?? -1) - (amounts.get(a.id) ?? -1)) : found;
+  if (query && !asOf) {
+    const relevance = (hit: BrowseHit) => topMatches.has(hit.id) ? 2 : Number(exactName(hit.name, query));
+    ordered.sort((a,b) => relevance(b) - relevance(a));
+  }
   const pages = Math.max(1,Math.ceil(found.length / pageSize));
   const selectedPage = Number.isSafeInteger(page) ? Math.max(1,Math.min(page,pages)) : 1;
   const offset = (selectedPage - 1) * pageSize;
   const rows = ordered.slice(offset,offset+pageSize).map(hit => {
     const { dateKey, amount, partial } = valuation(hit.id);
     const publication = hit.publication;
-    const href = currentPrices.has(hit.id) ? "/complex/" + hit.id : publication ? "/ranking?" + new URLSearchParams({universe:publication.universe,complexId:hit.id}) : "/complex/"+hit.id+"/facts";
-    return {id:hit.id, name:hit.name, location:[districtLabel(hit),hit.locality].filter(Boolean).join(" "), ...(dateKey ? directoryDateLabel(dateKey) : {}), amount, href,
-      partial, publishedDate:currentPrices.has(hit.id) ? undefined : publication?.date};
+    const top = topMatches.get(hit.id);
+    const href = top ? top100Href(hit.id) : currentPrices.has(hit.id) ? "/complex/" + hit.id : publication ? "/ranking?" + new URLSearchParams({universe:publication.universe,complexId:hit.id}) : "/complex/"+hit.id+"/facts";
+    return {id:hit.id, top, name:top?.name ?? hit.name, location:top?.location ?? [districtLabel(hit),hit.locality].filter(Boolean).join(" "), ...(dateKey ? directoryDateLabel(dateKey) : {}), amount, href,
+      partial, publishedDate:currentPrices.has(hit.id) || top ? undefined : publication?.date};
   });
   const label = integrated ? SPECIAL_CITY : sgg && scoped.length ? districtLabel(scoped[0]) : getUniverseLabel(universe);
   const publicationOnlyCount=scoped.filter(hit=>hit.publication || hit.currentOnly).length;

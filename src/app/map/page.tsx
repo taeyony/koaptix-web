@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { readPublicMap } from "../../lib/koaptix/publicSurfaceEdition.server";
+import { mapDirectory } from "../../lib/koaptix/mapPresentation";
 import { resolveUniverseRequest } from "../../lib/koaptix/universes";
 import { NeonMapPage } from "../../components/home/NeonMapPage";
 
@@ -13,6 +14,9 @@ export default async function MapPage({searchParams}: {searchParams: Promise<{un
   const params = await searchParams;
   const universe = Array.isArray(params.universe) ? params.universe[0] : params.universe;
   const scope = resolveUniverseRequest(universe ?? null, { capability: "map" });
-  const result = scope.universeUnavailable ? null : await readPublicMap(scope.requestedUniverseCode);
-  return <NeonMapPage universe={universe ?? null} summary={result?.summary ?? null} />;
+  const result = scope.universeUnavailable ? null : await readPublicMap(scope.requestedUniverseCode, true);
+  const payload = result?.payload;
+  const directory = result && payload?.items ? mapDirectory(payload.items, result.summary,
+    [payload.publication_version, payload.generation_id, payload.publication_event_id, payload.published_at].join(":")) : null;
+  return <NeonMapPage key={scope.requestedUniverseCode} universe={universe ?? null} initialDirectory={directory} />;
 }

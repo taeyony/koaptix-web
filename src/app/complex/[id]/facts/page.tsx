@@ -63,7 +63,7 @@ export default async function ComplexFactsPage({params, searchParams}: Props) {
   if (!facts && review) return <main className="mx-auto max-w-3xl p-6"><h1>{review}</h1><p data-testid="rental-review">임대 세대 확인 중</p><PeriodAreaChart complexId={id} /></main>;
   const published = publicResult.row;
   if (!facts && published) return <main className="mx-auto max-w-3xl p-6"><h1>{published.apt_name_ko}</h1><p>{published.universe_code !== "KOREA_ALL" && "전국 순위 확인 중 · "}{detailRankLabel(published)} {Number(published.rank_all).toLocaleString("ko-KR")}위 {published.regionalRankNote} · {formatKrwCompact(published.market_cap_krw)} · {Number(published.household_count).toLocaleString("ko-KR")}세대 · {published.snapshot_date} {calculationScope(published.household_count, published.total_household_count)}</p><Link href={`/complex/${id}`}>단지 상세 정보 보기</Link></main>;
-  if (!facts) { if (publicResult.status === "unavailable") return <main>지금은 공표 정보를 불러오기 어려워요.</main>; notFound(); }
+  if (!facts) { if (publicResult.status === "unavailable") return <main data-publication-paused>지금은 공표 정보를 불러오기 어려워요.</main>; notFound(); }
   const {name, location, sales, archived} = facts;
   const households = published?.household_count == null ? facts.households : Number(published.household_count);
   const register = facts.valuation?.apartmentRegister;

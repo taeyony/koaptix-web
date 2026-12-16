@@ -104,9 +104,8 @@ function getMarketCap(item: unknown): number | null {
   return trillions === null ? null : trillions * 1_000_000_000_000;
 }
 
-function getWeeklyMomentum(item: unknown, common = false): number | null {
-  if (common) return commonRankDelta(toRecord(item) as Pick<RankingItem, "snapshotDate" | "weeklyRankComparison">);
-  return readNumber(item, ["rankDelta7d", "weekly_momentum"]);
+function getWeeklyMomentum(item: unknown): number | null {
+  return commonRankDelta(toRecord(item) as Pick<RankingItem, "snapshotDate" | "weeklyRankComparison">);
 }
 
 function getRecovery52w(item: unknown): number | null {
@@ -171,14 +170,13 @@ function getWinnerSide(leftValue: number | null, rightValue: number | null, comp
 function buildMetricRows(leftItem: unknown, rightItem: unknown): MetricDefinition[] {
   const leftMarketCap = getMarketCap(leftItem);
   const rightMarketCap = getMarketCap(rightItem);
-  const common = "weeklyRankComparison" in toRecord(leftItem) || "weeklyRankComparison" in toRecord(rightItem);
   const leftComparison = toRecord(toRecord(leftItem).weeklyRankComparison);
   const rightComparison = toRecord(toRecord(rightItem).weeklyRankComparison);
-  const sameCohort = !common || (toRecord(leftItem).snapshotDate === toRecord(rightItem).snapshotDate &&
+  const sameCohort = (toRecord(leftItem).snapshotDate === toRecord(rightItem).snapshotDate &&
     toRecord(leftItem).universeCode === toRecord(rightItem).universeCode &&
     leftComparison.previousSnapshotDate === rightComparison.previousSnapshotDate && leftComparison.cohortSize === rightComparison.cohortSize);
-  const leftMomentum = sameCohort ? getWeeklyMomentum(leftItem, common) : null;
-  const rightMomentum = sameCohort ? getWeeklyMomentum(rightItem, common) : null;
+  const leftMomentum = sameCohort ? getWeeklyMomentum(leftItem) : null;
+  const rightMomentum = sameCohort ? getWeeklyMomentum(rightItem) : null;
   const leftRecovery = getRecovery52w(leftItem);
   const rightRecovery = getRecovery52w(rightItem);
   const leftHouseholds = comparisonHouseholds(leftItem, leftMarketCap);
@@ -196,7 +194,7 @@ function buildMetricRows(leftItem: unknown, rightItem: unknown): MetricDefinitio
       compare: "higher",
     },
     {
-      label: common ? "공통 단지 순위 변화" : "공표 순위 차이",
+      label: "공통 단지 순위 변화",
       leftValue: leftMomentum,
       rightValue: rightMomentum,
       displayLeft: leftMomentum === null ? "비교 자료 없음" : `${formatSigned(leftMomentum)}계단`,

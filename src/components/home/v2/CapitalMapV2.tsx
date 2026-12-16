@@ -6,16 +6,17 @@ import { useReleaseState } from "../../../hooks/useReleaseState";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { SPECIAL_CITY, regionDirectoryHref } from "../../../lib/koaptix/jeonnamGwangju";
-import { usePublicationRefreshKey } from "../PublicationAutoRefresh";
+import { useInitialReadPending, usePublicationRefreshKey } from "../PublicationAutoRefresh";
 import southKoreaMap from "@svg-maps/south-korea";
 
 import { HomeV2SectionHeading } from "./HomeV2SectionHeading";
 import { getRankingUniverseRegistry, getUniverseLabel } from "../../../lib/koaptix/universes";
 import { getDistrictRankingHref } from "../../../lib/koaptix/districtRankingHref";
 import { resolveSidoFromUniverseCode } from "../../../lib/koaptix/districtIdentity";
-import { groupMapProvinces, summarizePublishedMap, type PublishedMapSummary } from "../../../lib/koaptix/mapPresentation";
+import { groupMapProvinces, summarizePublishedMap, unclassifiedMapNote, type MapSampleComplex, type PublishedMapSummary } from "../../../lib/koaptix/mapPresentation";
 
 type MapItem = {
+  sampleComplexes?: MapSampleComplex[];
   name: string;
   query: string;
   totalMarketCap: number;
@@ -78,8 +79,22 @@ function totalLabel(value: number): string {
     : "—";
 }
 
+function RegionTotal({ region, scope }: {
+  region: { totalMarketCap: number; count: number };
+  scope: string | null;
+}) {
+  const amount = totalLabel(region.totalMarketCap);
+  return scope ? (
+    <span className="ml-auto flex flex-col items-end text-right tabular-nums">
+      <strong className="text-sm font-semibold text-ink">{amount}</strong>
+      <span className="text-caption text-muted">{scope} 중 {region.count}곳 합계</span>
+    </span>
+  ) : <span className="font-mono tabular-nums text-muted">{amount} · {region.count}개</span>;
+}
+
 export function CapitalMapV2({ universeCode, universeLabel, universeUnavailable, onSummary, initialProvince, initialPayload }: { initialPayload?: MapPayload | null; initialProvince?: string; universeCode: string; universeLabel: string; universeUnavailable: boolean; onSummary?: (summary: PublishedMapSummary | null) => void }) {
   const publicationKey = usePublicationRefreshKey();
+  const pendingEdition = useInitialReadPending();
 
   const enabledUniverses = getRankingUniverseRegistry();
   const selectedSido = resolveSidoFromUniverseCode(universeCode);
@@ -95,7 +110,7 @@ export function CapitalMapV2({ universeCode, universeLabel, universeUnavailable,
   });
 
   useEffect(() => {
-    if (universeUnavailable) return;
+    if (pendingEdition || universeUnavailable) return;
     if (initialPayload && retryKey === 0 && initialPayload.renderedUniverseCode === universeCode &&
         (!publicationKey || [initialPayload.publication_version, initialPayload.generation_id, initialPayload.publication_event_id, initialPayload.published_at].join(":") === publicationKey)) return;
     const reset = window.setTimeout(() => { if (active) {setState({status: "loading", payload: null, message: null}); onSummary?.(null);} }, 0);
@@ -146,8 +161,18 @@ export function CapitalMapV2({ universeCode, universeLabel, universeUnavailable,
       window.clearTimeout(timeout);
       controller.abort();
     };
-  }, [retryKey, universeCode, universeUnavailable, onSummary, publicationKey, initialPayload]);
+  }, [retryKey, universeCode, universeUnavailable, onSummary, publicationKey, initialPayload, pendingEdition]);
 
+  const sampleSize = state.status === "ready" ? state.payload.sourceRowsUsed : undefined;
+  const nationalScope = universeCode === "KOREA_ALL" && sampleSize
+    ? `전국 상위 ${numberFormat.format(sampleSize)}곳`
+    : null;
+  const snapshotDate = state.status === "ready" ? state.payload.snapshot_date : null;
+  const mapNote = [
+    nationalScope ?? universeLabel,
+    snapshotDate && `${snapshotDate} 기준`,
+    !nationalScope && "지도 표본의 지역별 합계",
+  ].filter(Boolean).join(" · ");
   const districts = state.status === "ready" ? state.payload.items ?? emptyDistricts : emptyDistricts;
   const unified = universeCode === "KOREA_ALL" && state.status === "ready" && (state.payload.snapshot_date ?? "") >= "2026-07-01";
   const provinces = useMemo(() => groupMapProvinces(districts, unified)
@@ -176,7 +201,7 @@ export function CapitalMapV2({ universeCode, universeLabel, universeUnavailable,
       <p className="hidden v3-market-label">CAPITAL MAP</p>
       <HomeV2SectionHeading
         title="지역별 시가총액"
-        note={`${universeLabel} · ${state.status === "ready" && state.payload.snapshot_date ? state.payload.snapshot_date + " 기준 · " : ""}지도 표본의 지역별 합계`}
+        note={mapNote}
       />
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
         <label className="flex min-w-0 items-center gap-2 text-control text-muted">
@@ -224,7 +249,7 @@ export function CapitalMapV2({ universeCode, universeLabel, universeUnavailable,
                 opacity={available ? 1 : 0.45}
                 vectorEffect="non-scaling-stroke"
                 pointerEvents="visibleFill"
-              ><title id={`map-detail-${location.id}`}>{available ? `${name} · 표본 시총 ${totalLabel(province.totalMarketCap)} · ${province.count}개 단지 · 시군구 순위 보기` : `${label} · ${unavailableLabel}`}</title></path>;
+              ><title id={`map-detail-${location.id}`}>{available ? `${name} · ${nationalScope ?? "지도 표본"} 중 ${province.count}곳 합계 ${totalLabel(province.totalMarketCap)} · 시군구 순위 보기` : `${label} · ${unavailableLabel}`}</title></path>;
               return available ? <g key={location.id} role="button" tabIndex={0}
                 className="ko-map-region-link" data-active={selected} aria-label={`${name} 시군구 순위 보기`} aria-pressed={selectedProvince === name} aria-controls="capital-map-regions"
                 aria-describedby={`map-detail-${location.id}`}
@@ -244,7 +269,7 @@ export function CapitalMapV2({ universeCode, universeLabel, universeUnavailable,
         <div id="capital-map-regions" className="ko-capital-map-regions space-y-3.5" aria-label={provinceView ? "시도별 시가총액 순위" : `${selectedProvince ?? universeLabel} 시군구별 시가총액 순위`}>
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h3 className="text-control font-semibold text-ink">{provinceView ? "시도별 순위" : `${selectedProvince ?? universeLabel} 시군구 순위`}</h3>
-            {activeGroup ? <span className="text-caption tabular-nums text-muted">{totalLabel(activeGroup.totalMarketCap)} · {activeGroup.count}개</span> : null}
+            {activeGroup ? <RegionTotal region={activeGroup} scope={nationalScope} /> : null}
           </div>
           {universeUnavailable ? <p className="py-6 text-xs text-muted">이 지역의 공개 분포는 아직 제공되지 않습니다.</p> : null}
           {state.status === "loading" && !universeUnavailable
@@ -284,9 +309,7 @@ export function CapitalMapV2({ universeCode, universeLabel, universeUnavailable,
               <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm">
                 {provinceView ? <button type="button" aria-controls="capital-map-regions" onClick={() => chooseProvince(region.name)} className="min-h-10 min-w-0 text-left font-semibold text-ink hover:text-accent">{label} <span aria-hidden="true">›</span></button>
                   : href ? <Link href={href} className="inline-flex min-h-10 min-w-0 items-center font-medium text-ink hover:text-accent">{label} ↗</Link> : <span className="min-w-0 font-medium text-muted">{label} · 참고</span>}
-                <span className="shrink-0 font-mono tabular-nums text-muted">
-                  {totalLabel(region.totalMarketCap)} · {region.count}개
-                </span>
+                <RegionTotal region={region} scope={nationalScope} />
               </div>
               <MapPeakPrice peak={region.peakPrice} />
               <div className="h-px bg-[var(--ko-selected-neutral)]">
@@ -316,11 +339,9 @@ export function CapitalMapV2({ universeCode, universeLabel, universeUnavailable,
       </div>
       {state.status === "ready" ? (
         <p className="mt-5 text-caption leading-copy text-muted">
-          공개 TOP{state.payload.sourceRowsUsed ?? "—"} 기준 · {selectedProvince ? `${selectedProvince}도 같은 공개 표본 안에서 살펴봐요. ` : ""}지역 전체 아파트의 합계는 아니에요.
-          {state.payload.unclassifiedCount ? ` 지역 확인 중 ${state.payload.unclassifiedCount}개도 집계에 포함했어요.` : ""}
-          {state.payload.snapshot_date
-            ? ` · ${state.payload.snapshot_date} 기준`
-            : ""}
+          {nationalScope ?? `공개 TOP${state.payload.sourceRowsUsed ?? "—"}`} 기준 · 지역 전체 아파트의 합계는 아니에요.
+          {" "}{unclassifiedMapNote(state.payload.unclassifiedCount)}
+          {snapshotDate && <span className="whitespace-nowrap"> · <time dateTime={snapshotDate}>{snapshotDate}</time> 기준</span>}
         </p>
       ) : null}
     </section>

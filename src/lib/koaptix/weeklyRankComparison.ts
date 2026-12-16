@@ -1,4 +1,4 @@
-import type { RankMovement, RankingItem, WeeklyRankComparison } from "./types";
+import type { RankMovement, RankingItem, WeeklyRankComparison, WeeklyRankComparisonMetadata } from "./types";
 
 export type CommonRankSourceRow = {
   complex_id: string | number | null;
@@ -31,14 +31,18 @@ export function buildCommonRankComparisons(rows: readonly CommonRankSourceRow[],
     const rank = Number(row.rank_all);
     if (!/^[1-9]\d*$/.test(id) || ids.has(id) || rank !== index + 1) throw new Error("Invalid or duplicate current rank");
     ids.add(id);
-    if (row.previous_rank_all == null) return;
+    if (row.source_previous_snapshot_date !== previousSnapshotDate || row.previous_rank_all === undefined) {
+      throw new Error("Invalid exact weekly predecessor");
+    }
+    if (row.previous_rank_all === null) return;
     const previousRank = Number(row.previous_rank_all);
-    if (!Number.isSafeInteger(previousRank) || previousRank < 1 || previousRanks.has(previousRank) || row.source_previous_snapshot_date !== previousSnapshotDate) {
+    if (!Number.isSafeInteger(previousRank) || previousRank < 1 || previousRanks.has(previousRank)) {
       throw new Error("Invalid exact weekly predecessor");
     }
     previousRanks.add(previousRank);
     common.push({ id, previousRank });
   });
+  if (!common.length) throw new Error("No verified common rank population");
   const previousPositions = new Map([...common].sort((a, b) => a.previousRank - b.previousRank).map((row, i) => [row.id, i + 1]));
   const comparisons = new Map<string, WeeklyRankComparison>();
   common.forEach((row, i) => {
@@ -68,11 +72,39 @@ export function commonRankTransition(item: Pick<RankingItem, "snapshotDate" | "w
     : `지난주 ${value.previousRank}위 → 이번 주 ${value.currentRank}위 (같은 단지끼리 비교)`;
 }
 
-export function commonRankMovement(item: Pick<RankingItem, "snapshotDate" | "weeklyRankComparison" | "rankMovement" | "rank_movement">): RankMovement | null {
+export function isWeeklyRankTableReady(
+  table: WeeklyRankComparisonMetadata | undefined, date?: string | null,
+): table is WeeklyRankComparisonMetadata & { currentPublishedCount: number; commonComplexCount: number } {
+  if (!date || table?.status !== "ready" || table.basis !== "COMMON_COMPLEXES" ||
+      table.unavailableReason || table.snapshotDate !== date ||
+      !Number.isSafeInteger(table.currentPublishedCount) || !Number.isSafeInteger(table.commonComplexCount) ||
+      !table.commonComplexCount || table.commonComplexCount < 1 ||
+      !table.currentPublishedCount || table.currentPublishedCount < table.commonComplexCount) return false;
+  try { return table.previousSnapshotDate === previousWeekDate(date); } catch { return false; }
+}
+
+/** A raw NEW can refer to a different publication. Bind it to this exact week,
+ * independently of price history. Also applied when reading older API payloads. */
+export function verifiedWeeklyRank<T extends RankingItem>(item: T, table?: WeeklyRankComparisonMetadata): T {
+  if (isWeeklyRankTableReady(table, item.snapshotDate)) {
+    if (item.weeklyRankComparison?.cohortSize === table.commonComplexCount && commonRankDelta(item) !== null) {
+      return item;
+    }
+    if (item.weeklyRankComparison === null && item.previousRankAll === null && item.previous_rank_all == null &&
+        table.currentPublishedCount > table.commonComplexCount &&
+        item.rankMovement === "NEW" && (item.rank_movement === undefined || item.rank_movement === "NEW")) {
+      return { ...item, weeklyEntryDate: table.previousSnapshotDate, rankDelta7d: null, rank_delta_w: null };
+    }
+  }
+  return { ...item, weeklyRankComparison: null, weeklyEntryDate: undefined, rankMovement: null, rank_movement: null,
+    previousRankAll: null, previous_rank_all: null, rankDelta7d: null, rank_delta_w: null };
+}
+
+export function commonRankMovement(item: Pick<RankingItem, "snapshotDate" | "weeklyRankComparison" | "weeklyEntryDate" | "rankMovement">): RankMovement | null {
   const delta = commonRankDelta(item);
   if (delta !== null) return delta > 0 ? "UP" : delta < 0 ? "DOWN" : "SAME";
-  // Preserve the existing NEW filter without inventing a change from zero.
-  return (item.rankMovement ?? item.rank_movement) === "NEW" ? "NEW" : null;
+  if (!item.snapshotDate || !item.weeklyEntryDate || item.weeklyRankComparison !== null || item.rankMovement !== "NEW") return null;
+  try { return item.weeklyEntryDate === previousWeekDate(item.snapshotDate) ? "NEW" : null; } catch { return null; }
 }
 
 /** A review flag, not evidence of an erroneous price and not an exclusion rule. */

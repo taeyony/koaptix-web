@@ -100,7 +100,8 @@ export default async function ComplexSharePage({
     household_count: row.household_count == null ? null : households,
   });
   const comparisonHref = row ? getComparisonStartPath(row) : null;
-  return <main className="min-h-screen bg-[var(--ko-bg)] px-4 py-6 text-ink sm:px-8" data-testid="public-complex-page">
+  return <main data-publication-paused={!topRow && !row && !estimate && !local ? true : undefined}
+    className="min-h-screen bg-[var(--ko-bg)] px-4 py-6 text-ink sm:px-8" data-testid="public-complex-page">
     <div className="mx-auto max-w-4xl">
       <article className="py-10" data-testid="public-complex-summary">
         <p className="text-control font-semibold text-accent">{publicRegionLabel(code)} · 공개 아파트 랭킹</p>

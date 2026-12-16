@@ -90,11 +90,11 @@ export function HomeV2Navigation() {
   return (
     <nav ref={navRef} aria-label="주요 메뉴" className="home-v3 ko-home-navigation v3-nav">
       <div className="v3-shell v3-nav-inner">
-        <Link href="/" className="v3-wordmark" aria-label="KOAPTIX 홈">
+        <Link href="/" prefetch={false} className="v3-wordmark" aria-label="KOAPTIX 홈">
           <span className="v3-brand-mark" aria-hidden="true">K</span>KOAPTIX
         </Link>
         <div className="v3-nav-links">
-          <Link href={universeCode === "KOREA_ALL" ? "/ranking" : publishedDirectoryHref({universe:universeCode})}>랭킹</Link>
+          <Link prefetch={false} href={universeCode === "KOREA_ALL" ? "/ranking" : publishedDirectoryHref({universe:universeCode})}>랭킹</Link>
           {sectionLink(primarySections[0])}
           {sectionLink(primarySections[1])}
           <Link href="/insights" prefetch={false}>인사이트</Link>

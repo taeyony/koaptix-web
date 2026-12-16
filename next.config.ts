@@ -7,6 +7,13 @@ const isProd = process.env.NODE_ENV === "production";
 const loadBuildModule = createRequire(process.cwd() + "/next.config.ts");
 
 const nextConfig: NextConfig = {
+  async headers() {
+    // Keep published subsets immutable. Use a new version path for new bytes.
+    return [{
+      source: "/fonts/pretendard/1.3.9/:path*",
+      headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+    }];
+  },
   outputFileTracingIncludes: { "/complex/**": ["./src/lib/koaptix/data/weekly-sales/records/*.bin"], "/api/complex-sale": ["./src/lib/koaptix/data/weekly-sales/records/*.bin"] },
   typescript: {
     tsconfigPath: isProd ? "tsconfig.build.json" : "tsconfig.json",

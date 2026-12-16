@@ -1,16 +1,18 @@
 "use client";
 import { useEffect, useState } from "react";
-import { usePublicationRefreshKey } from "./PublicationAutoRefresh";
+import { useInitialReadPending, usePublicationRefreshKey } from "./PublicationAutoRefresh";
 import { holdReasons, periodNames, type AreaPeriod, type AreaSeries } from "../../lib/koaptix/areaHistoryChart";
 
 const tabs = [["weekly","주"],["monthly","월"],["yearly","년"]] as const;
 const won = (v:number) => v.toLocaleString("ko-KR")+"원";
 export function PeriodAreaChart({complexId}:{complexId:string}) {
   const edition=usePublicationRefreshKey();
+  const pendingEdition = useInitialReadPending();
   const [period,setPeriod]=useState<AreaPeriod>("monthly");
   const key=[complexId,edition,period].join("/");
   const [state,setState]=useState<{key:string; data:AreaSeries|null; error:boolean}>();
   useEffect(()=>{
+    if (pendingEdition) return;
     const controller=new AbortController();
     const query=new URLSearchParams({complexId,mode:period,range:"since-base",source:"area-v2"});
     fetch("/api/complex-history?"+query,{signal:controller.signal,cache:"no-store"})
@@ -18,7 +20,7 @@ export function PeriodAreaChart({complexId}:{complexId:string}) {
       .then(result=>{if(!controller.signal.aborted) setState({key,data:result.series[complexId]??null,error:false});})
       .catch(()=>{if(!controller.signal.aborted) setState({key,data:null,error:true});});
     return ()=>controller.abort();
-  },[complexId,key,period]);
+  },[complexId,key,period,pendingEdition]);
   return <section aria-label="면적군별 추정 시가총액" className="my-4 min-w-0 rounded-2xl border border-[var(--ko-border)] bg-surface p-4">
     <div className="flex flex-wrap items-center justify-between gap-3"><h4 className="text-lg font-semibold text-ink">추정 시가총액</h4>
       <div role="group" aria-label="시총 차트 표시 단위" className="inline-flex rounded-xl border border-[var(--ko-border)] p-1">
@@ -70,7 +72,7 @@ export function PeriodPlot({series:s,period}:{series:AreaSeries; period:AreaPeri
         <circle data-date={dates[i]} cx={x(i)} cy={y(v)} r={dates.length<5?4:2} fill={ranges[dates[i]]?"white":"currentColor"} stroke="currentColor"><title>{dates[i]} · {status(i)}</title></circle></g>)}
       {active!==null && <line x1={x(active)} x2={x(active)} y1={upper} y2={bottom} stroke="currentColor" strokeDasharray="4 3"/>}
     </svg>
-    <output aria-live="polite" className="block min-h-7 text-sm font-semibold text-ink">{active===null?"점을 선택하면 기준일과 원 단위 금액을 볼 수 있어요.":dates[active]+" · "+status(active)}</output>
+    <output aria-live="polite" className="block min-h-7 text-sm font-semibold text-ink">{active===null?(period==="monthly"&&Object.values(s.reasons??{}).includes("LOW_TRADES")?"빈 달을 선택하면 계산하지 않은 이유를 볼 수 있어요.":"점을 선택하면 기준일과 원 단위 금액을 볼 수 있어요."):dates[active]+" · "+status(active)}</output>
     <details><summary className="cursor-pointer py-2 text-sm">{name} 금액과 확인 상태</summary>
       <table className="w-full text-sm"><thead><tr><th scope="col">기준일</th><th scope="col">추정 시가총액</th></tr></thead>
       <tbody>{dates.map((d,i)=><tr key={d}><th scope="row">{d}</th><td>{status(i)}{notes[d] && <small className="block">변동 기여가 가장 큰 면적군의 대표가격 · 직전 {notes[d].before}건, 이번 {notes[d].after}건</small>}</td></tr>)}</tbody></table>

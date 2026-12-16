@@ -22,6 +22,10 @@ for (const [id,entry] of Object.entries(review.sites)) {
     beforeSlots[day]=point(p,oldLine,base.source);
     afterSlots[day]=point(q,newLine,p===null?review.source:base.source);
   }
+  for (const day of entry.shortage ?? []) {
+    const index = dates.indexOf(day);
+    assert(index >= 0 && index < dates.length - 1 && after[index] === null, "shortage must be a blank historical month");
+  }
   for(const [a,b,proof] of entry.joins??[]) {
     const i=dates.indexOf(a);
     assert(i>=0 && dates[i+1]===b && after[i]!==null && after[i+1]!==null && /^[a-f0-9]{64}$/.test(proof));

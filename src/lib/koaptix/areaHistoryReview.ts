@@ -6,7 +6,7 @@ export type MonthlyReview = {
   reviewRanges: Record<string, AmountRange>;
   basketNotes: Record<string, BasketNote>;
 };
-type Entry = { restored?: Record<string, number>; ranges?: MonthlyReview["reviewRanges"]; basketNotes?: MonthlyReview["basketNotes"] };
+type Entry = { shortage?: string[]; restored?: Record<string, number>; ranges?: MonthlyReview["reviewRanges"]; basketNotes?: MonthlyReview["basketNotes"] };
 const sites: Record<string, Entry> = supplement.sites;
 
 export function addMonthlyReview<T extends {dates: string[]; values: (number | null)[]; policy: string}>(id: string, series: T) {
@@ -29,5 +29,9 @@ export function addMonthlyReview<T extends {dates: string[]; values: (number | n
   });
   // Keep every previously displayed value addressable. An unresolved range has no single certified price.
   const confirmedValues = values.map((value, index) => reviewRanges[series.dates[index]] ? null : value);
-  return {...series, values, confirmedValues, reviewRanges, basketNotes, reviewSha256: supplement.source};
+  const reasons: Record<string, string> = {};
+  for (const day of entry.shortage ?? []) {
+    if (values[series.dates.indexOf(day)] === null) reasons[day] = "LOW_TRADES";
+  }
+  return {...series, ...(entry.shortage ? {reasons} : {}), values, confirmedValues, reviewRanges, basketNotes, reviewSha256: supplement.source};
 }
