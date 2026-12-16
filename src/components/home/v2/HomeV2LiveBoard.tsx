@@ -33,7 +33,7 @@ type RankingsPayload = {
   ok?: boolean;
   requestedUniverseCode?: string;
   renderedUniverseCode?: string;
-  homePreview?: boolean; publishedCount?: number; publishedTotalKrw?: number | string | null;
+  homePreview?: boolean; publishedCount?: number | null; publishedTotalKrw?: number | string | null;
   renderedLimit?: number;
   resultCount?: number;
   snapshot_date?: string | null;
@@ -394,7 +394,7 @@ export function HomeV2LiveBoard({ universeCode, universeLabel, universeUnavailab
         </div>
         {state.status === "ready" ? (
           <p className="mt-3 text-caption text-muted">
-            랭킹 기준일 {state.metadata.latestBoardDate ?? state.metadata.snapshot_date ?? "확인 중"} · 공표 대상 {publishedCount?.toLocaleString("ko-KR") ?? "확인 중"}곳 중 상위 {visibleItems.length}개
+            랭킹 기준일 {state.metadata.latestBoardDate ?? state.metadata.snapshot_date ?? "확인 중"} · 공표 대상 {publishedCount == null ? "확인 중" : publishedCount.toLocaleString("ko-KR") + "곳 중"} 상위 {visibleItems.length}개
           </p>
         ) : null}
         {state.status === "ready" && fresh && boardDate && tickerItems.length ? <HomeV2MovementTicker key={universeCode + boardDate} items={tickerItems} snapshotDate={boardDate} universeLabel={universeLabel} universeCode={universeCode} /> : null}

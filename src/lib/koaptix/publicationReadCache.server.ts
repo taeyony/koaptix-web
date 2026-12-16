@@ -34,7 +34,7 @@ export async function readPublicResponse(request: NextRequest, read: (r: NextReq
   const size = Buffer.byteLength(body);
   if (size > 1024 * 1024) return response;
   const row = JSON.parse(body);
-  if (!row || row.ok === false || row.partial || row.degraded || row.fallbackUsed ||
+  if (!row || row.publishedTotalKrw === null || row.ok === false || row.partial || row.degraded || row.fallbackUsed ||
       row.globalItems?.length || row.requestedUniverseCode !== row.renderedUniverseCode) return response;
   const scope = row.universe_code ?? row.renderedUniverseCode;
   const stamp = fingerprint({ ...row, universe_code: scope });
