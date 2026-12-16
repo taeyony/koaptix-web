@@ -5,7 +5,7 @@ import type { getHomeRankDate } from "./queries";
 
 export type District = [code: string, label: string, towns: [string, string][]];
 type Entry = [id: string, name: string, won: number, national: number, source: string];
-type Board = { held: number; officialHeld: number; rows: Entry[] };
+type Board = { held: number; officialHeld: number; reasons: string[]; officialReasons: string[]; rows: Entry[] };
 type Pointer = Awaited<ReturnType<typeof getHomeRankDate>>;
 const data = edition as unknown as {
   publication: {date: string; generation: string; version: number; event: string};
@@ -38,11 +38,15 @@ export function currentTowns(current: Pointer | null) {
 export function compareTown(board: Board, official = false) {
   const rows = official ? board.rows.filter(row => row[3] > 0) : board.rows;
   const held = rows.length > 1 ? (official ? board.officialHeld : board.held) : 0;
-  return { rows, held };
+  const reasons = held ? (official ? board.officialReasons : board.reasons) : [];
+  return { rows, held, reasons };
 }
 
 export function rankText(name: string, board: ReturnType<typeof compareTown>, index: number) {
   if (board.rows.length === 1) return "이 동에서 금액이 확인된 유일한 단지";
+  if (board.held && index > 0) {
+    return name + " · 금액이 확인된 " + board.rows.length + "곳 중 " + (index + 1) + "번째";
+  }
   const position = index === 0 && board.held ? "선두 표시 보류" : (index + 1) + "위";
   return name + " " + position + " · " + board.rows.length + "곳 중";
 }
@@ -56,7 +60,8 @@ export function townLink(current: Pointer | null, id: string) {
     const district = districts.find(d => d[0] === town.slice(0,5));
     const name = district?.[2].find(pair => pair[0] === town)?.[1];
     if (!district || !name) return;
-    return { href: "/regions/dong?district=" + district[0] + "&dong=" + town + "#apt-" + id,
-      text: district[1] + " " + (b.rows.length === 1 ? name + " · " : "") + rankText(name, b, index) };
+    const board = compareTown(b);
+    return { reasons: board.reasons, href: "/regions/dong?district=" + district[0] + "&dong=" + town + "#apt-" + id,
+      text: district[1] + " " + (b.rows.length === 1 ? name + " · " : "") + rankText(name, board, index) };
   }
 }

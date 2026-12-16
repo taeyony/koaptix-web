@@ -109,6 +109,9 @@ export default async function ComplexSharePage({
         <p className="text-control font-semibold text-accent">{publicRegionLabel(code)} · 공개 아파트 랭킹</p>
         <h1 className="mt-3 text-3xl font-bold leading-tight sm:text-5xl">{topRow?.name ?? row?.apt_name_ko ?? estimate?.name ?? local?.name ?? (result.status === "unavailable" ? "단지 정보를 불러오지 못했어요" : "공개 순위를 확인하지 못했어요")}</h1>
         {town && <a href={town.href} className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-accent">{town.text} ↗</a>}
+        {town && town.reasons.length > 0 && <p className="break-words text-sm leading-6 text-muted">
+          동 순위 보류 · 금액 미확인 단지 {town.reasons.join(" · ")}
+        </p>}
         {topRow && <section aria-label="전국 순위"><small>{topRow.location}</small><RankPair row={topRow}/>{topRow.official==null && <p>{topRow.won.toLocaleString("ko-KR")}원 <span className="estimate-tag">추정</span></p>}</section>}
         {estimate && <EstimateNote row={estimate} />}
         {row ? <>

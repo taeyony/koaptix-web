@@ -16,7 +16,7 @@ test("town comparisons require all four fields on the live publication", () => {
   assert.equal(api.currentTowns(null),null);
 });
 test("a single known amount or an unpriced larger complex suppresses the leader label", () => {
-  const board = {rows:[["a","A",4,0,"별도 추정"],["b","B",3,1,"공식"],["c","C",2,2,"공식"]],held:1,officialHeld:0};
+  const board = {rows:[["a","A",4,0,"별도 추정"],["b","B",3,1,"공식"],["c","C",2,2,"공식"]],held:1,officialHeld:0,reasons:["확인 중인 단지"],officialReasons:[]};
   const all = api.compareTown(board);
   const official = api.compareTown(board,true);
   assert.equal(api.rankText("서동",all,0),"서동 선두 표시 보류 · 3곳 중");
@@ -40,4 +40,16 @@ test("district identity, disjoint memberships, descending exact amounts and offi
     }
   }
   assert(ranks.size > 0 && Math.max(...ranks) === ranks.size);
+});
+
+test("held towns show all blockers and only order within known amounts, separately per mode", () => {
+  for (const board of Object.values(edition.boards)) for (const official of [false,true]) {
+    const b = api.compareTown(board, official);
+    assert.equal(b.reasons.length,b.held);
+    assert(b.reasons.every(s=>s.trim()));
+    if (!b.held) continue;
+    assert.match(api.rankText("동",b,0),/선두 표시 보류/);
+    for (let i=1;i<b.rows.length;i++)
+      assert.equal(api.rankText("동",b,i),"동 · 금액이 확인된 "+b.rows.length+"곳 중 "+(i+1)+"번째");
+  }
 });

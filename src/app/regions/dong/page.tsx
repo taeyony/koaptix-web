@@ -42,9 +42,14 @@ export default async function TownPage({searchParams}: {searchParams: Promise<Pa
         <>
           <p className="text-sm leading-6 text-muted">{official ? "전국 공식 순위에 든 단지끼리 비교해요." :
             "추정 금액은 공식 순위와 합계에서 제외해요."}</p>
-          {board.held > 0 && <p role="note" className="mt-3 rounded-xl bg-[var(--ko-accent-soft)] p-4 text-sm leading-6">
-            가장 높은 금액이 확인된 단지보다 세대수가 많은 {board.held}곳의 금액을 아직 몰라 선두 표시를 보류했어요.
-          </p>}
+          {board.held > 0 && <aside role="note" className="mt-3 rounded-xl bg-[var(--ko-accent-soft)] p-4 text-sm leading-6">
+            <p className="font-semibold">더 큰 단지 {board.held}곳의 금액을 아직 몰라 동 순위를 보류했어요.</p>
+            <p className="mt-1 break-words">금액 미확인 · {board.reasons.join(" · ")}</p>
+            <details className="mt-2 text-muted">
+              <summary className="cursor-pointer">단지 규모는 어떻게 비교하나요?</summary>
+              <p className="mt-1">K-apt에서 임대 전용으로 확인한 단지는 제외해요. 분양과 임대가 섞인 단지는 양쪽의 분양 세대수를 알 때 그 수로 비교해요. 확인이 어려우면 전체 세대수로 비교해요.</p>
+            </details>
+          </aside>}
           <ul className="mt-4 space-y-3">
             {board.rows.map(([id, name, won, national, source], index) =>
               <li key={id} id={"apt-" + id} className="scroll-mt-24 rounded-2xl border border-[var(--ko-border)] bg-surface target:border-accent">
