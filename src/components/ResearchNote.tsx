@@ -4,6 +4,10 @@ import type { RankRow } from "./study/Top100";
 import type { getHomeRankDate } from "../lib/koaptix/queries";
 
 const explanations = {
+  rebuild: "재건축 전후의 주소가 달라 공식 단지 연결과 임대 세대의 면적별 구성을 확인하고 있어요.",
+  unlinked: "거래를 공식 단지 정보에 연결하지 못했어요. 일부 면적은 가격을 확인할 거래도 부족해요.",
+  gaepo: "재건축 전후 주소가 같은 단지로 확인됐어요. 공식 단지 등록과 임대 220세대의 면적별 배분은 확인 중이에요.",
+  insufficient: "신고 주소와 등록 주소가 달라 단지 연결을 확인하고 있어요. 가격을 확인할 거래도 부족해요.",
   ledger: "공식 계산에 필요한 세대 구성을 아직 확정하지 못했어요.",
   raw: "공식 가격 계산에 넣을 거래 신고를 아직 확정하지 못했어요.",
   coverage: "가격을 확인한 세대가 공식 순위 기준인 95%에 미치지 못했어요.",

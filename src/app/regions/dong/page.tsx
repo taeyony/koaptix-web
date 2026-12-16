@@ -21,6 +21,7 @@ export default async function TownPage({searchParams}: {searchParams: Promise<Pa
   const link = "/regions/dong?district=" + district?.[0] + "&dong=" + town?.[0];
   return <main className="mx-auto max-w-3xl px-4 py-5 text-ink sm:px-8 sm:py-8">
     <nav className="flex gap-5 text-sm font-semibold text-accent">
+      <Link prefetch={false} href="/regions/jigu">지구 순위</Link>
       <Link prefetch={false} href="/regions/complexes">지역별 단지</Link>
       <Link prefetch={false} href="/ranking?universe=KOREA_ALL&view=published">전국 공식 순위</Link>
     </nav>
@@ -43,11 +44,11 @@ export default async function TownPage({searchParams}: {searchParams: Promise<Pa
           <p className="text-sm leading-6 text-muted">{official ? "전국 공식 순위에 든 단지끼리 비교해요." :
             "추정 금액은 공식 순위와 합계에서 제외해요."}</p>
           {board.held > 0 && <aside role="note" className="mt-3 rounded-xl bg-[var(--ko-accent-soft)] p-4 text-sm leading-6">
-            <p className="font-semibold">더 큰 단지 {board.held}곳의 금액을 아직 몰라 동 순위를 보류했어요.</p>
+            <p className="font-semibold">1위 표시 보류 · {board.held}곳의 금액이 확인되면 순위가 바뀔 수 있어요.</p>
             <p className="mt-1 break-words">금액 미확인 · {board.reasons.join(" · ")}</p>
             <details className="mt-2 text-muted">
-              <summary className="cursor-pointer">단지 규모는 어떻게 비교하나요?</summary>
-              <p className="mt-1">K-apt에서 임대 전용으로 확인한 단지는 제외해요. 분양과 임대가 섞인 단지는 양쪽의 분양 세대수를 알 때 그 수로 비교해요. 확인이 어려우면 전체 세대수로 비교해요.</p>
+              <summary className="cursor-pointer">어떻게 확인하나요?</summary>
+              <p className="mt-1">최근 12개월 매매를 전용면적별로 비교해요. 거래가 없으면 이 동에서 확인된 세대당 최고 금액을 참고해요. 세대수가 더 많은 단지도 살피고, 모든 면적에 거래가 있어 최고가로 계산해도 선두에 못 미치면 제외해요.</p><p className="mt-1">K-apt에서 임대 전용으로 확인한 단지는 제외해요. 분양과 임대가 섞인 단지는 양쪽의 분양 세대수를 알 때 그 수로 비교해요. 확인이 어려우면 전체 세대수로 비교해요.</p>
             </details>
           </aside>}
           <ul className="mt-4 space-y-3">
