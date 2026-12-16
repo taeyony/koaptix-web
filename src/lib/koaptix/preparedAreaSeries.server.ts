@@ -39,5 +39,7 @@ export function preparedSeries(id: string, period: AreaPeriod, anchor?: PublicCh
   } else if (!hasPreparedEstimate(id) || findEstimate(id, pointer)?.krw !== site.target) return null;
   const dates = data.dates[period], values = site[period];
   if (!dates.length || dates.length !== values.length || dates.at(-1) !== prepared.date || values.at(-1) !== site.target) return null;
-  return {dates, values, policy:"retro", cuts:[], estimatedRent:site.estimatedRent, reasons:site.reasons};
+  const current = !anchor ? findEstimate(id,pointer) : undefined;
+  const estimateBasis = current && {date:current.date, coverage:current.coverage, twoCoverage:current.twoCoverage};
+  return {dates, values, policy:"retro", cuts:[], estimatedRent:site.estimatedRent, reasons:site.reasons, estimateBasis};
 }

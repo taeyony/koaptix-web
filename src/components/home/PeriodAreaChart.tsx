@@ -49,14 +49,20 @@ export function PeriodPlot({series:s,period}:{series:AreaSeries; period:AreaPeri
   const time=dates.map(Date.parse);
   const x=(i:number)=>left+(right-left)*(time[i]-time[0])/Math.max(1,time[time.length-1]-time[0]);
   const y=(v:number)=>bottom-(bottom-upper)*v/top;
+  const basis=s.estimateBasis;
+  function basisText(d: string) {
+    if (!basis) return "";
+    if (d === basis.date) return "3건 확인 "+basis.coverage.toFixed(2)+"%"+(basis.twoCoverage == null ? " · 인접 면적 보간" : " · 2건 포함 "+basis.twoCoverage.toFixed(2)+"%");
+    return s.reasons?.[d] === "PARTIAL_ESTIMATE" ? "일부 면적 보간" : "3건 확인 95% 이상";
+  }
   const status=(i:number)=>{
     const d=dates[i],r=ranges[d],v=values[i];
-    return r?won(r.low)+" ~ "+won(r.high)+" · 이전 표시액 "+won(r.previous):v===null?(holdReasons[s.reasons?.[d]??""]??"해당 기준일의 산정 근거를 확인 중이에요."):won(v);
+    return r?won(r.low)+" ~ "+won(r.high)+" · 이전 표시액 "+won(r.previous):v===null?(holdReasons[s.reasons?.[d]??""]??"해당 기준일의 산정 근거를 확인 중이에요."):won(v)+(basis ? " · "+basisText(d) : "");
   };
   const ticks=Array.from(new Set([0,Math.floor((dates.length-1)/2),dates.length-1]));
   const name=periodNames[period];
   return <div data-area-period={period}>
-    <p className="mt-2 text-sm text-muted">{s.policy==="retro"?"현재 세대 구성 기준 추정":"해당 시점의 세대 구성 기준"} · 가격 확인 세대 95% 이상{s.estimatedRent?" · 임대 세대 배분 추정 포함":""}</p>
+    <p className="mt-2 text-sm text-muted">{s.policy==="retro"?"현재 세대 구성 기준 추정":"해당 시점의 세대 구성 기준"} · {basis ? "별도 추정 · "+basis.date+" 기준 "+basisText(basis.date) : "가격 확인 세대 95% 이상"}{s.estimatedRent?" · 임대 세대 배분 추정 포함":""}</p>
     {Object.keys(ranges).length>0 && <p className="text-sm text-muted">빈 원과 점선은 이전 표시액이에요. 확인 중인 금액 범위는 표에서 함께 볼 수 있어요.</p>}
     {Object.keys(notes).length>0 && <p className="text-sm text-muted">거래 수가 달라진 기준일은 표에 함께 표시했어요.</p>}
     <p className="mt-4 text-xs text-muted">시가총액 ({unit.name})</p>

@@ -1,8 +1,11 @@
+import { currentTop100 } from "../../../../lib/koaptix/top100.server";
+import { getHomeRankDate } from "../../../../lib/koaptix/queries";
+import { ResearchNote } from "../../../../components/ResearchNote";
 import { calculationScope, detailRankLabel } from "../../../../lib/koaptix/detailPublication";
 import { formatKrwCompact } from "../../../../lib/formatters";
 import { historicalSales, weeklySaleRecord } from "../../../../lib/koaptix/weeklySales.server";
 import { activeReview } from "../../../../lib/koaptix/rentalReview.server";
-import { activeEstimates } from "../../../../lib/koaptix/estimatedPublication.server";
+import { findEstimate } from "../../../../lib/koaptix/estimatedPublication.server";
 import { EstimateNote } from "../../../../components/EstimateNote";
 import { ComplexFactsSummary } from "../../../../components/ComplexFactsSummary";
 import Link from "next/link";
@@ -88,15 +91,19 @@ export default async function ComplexFactsPage({params, searchParams}: Props) {
   const last = Math.max(1, Math.ceil(filtered.length / FACTS_SALES_PAGE_SIZE));
   const page = typeof requested === "string" && /^\d{1,6}$/.test(requested) ? Math.min(last,Math.max(1,Number(requested))) : 1;
   const visible = filtered.slice((page-1)*FACTS_SALES_PAGE_SIZE, page*FACTS_SALES_PAGE_SIZE);
-  const estimate=(await activeEstimates())?.rows.find(row=>row.id===id);
+  const pointer = !published && !review ? await getHomeRankDate("KOREA_ALL").catch(()=>null) : null;
+  const estimate = findEstimate(id,pointer);
+  const research = currentTop100(pointer)?.rows.find(row=>row.id===id && row.kind==="조사");
+  const currentEstimate = Boolean(estimate || research);
   return <main className="min-h-screen bg-[var(--ko-bg)] px-4 py-6 text-ink sm:px-8">
     <div className="mx-auto max-w-3xl">
       <article className="py-8">
         <p className="text-sm font-semibold text-accent">단지 상세</p>
         <h1 className="mt-2 text-3xl font-bold">{name}</h1>
-        {!review && estimate && <EstimateNote row={estimate} />}
+        {estimate && <EstimateNote row={estimate} />}
+        {research && <ResearchNote row={research} pointer={pointer}/>}
         <p className="mt-2 text-muted" data-testid="facts-location">{location}</p>
-        {review ? <p className="my-4 text-xl font-semibold" data-testid="rental-review">임대 세대 확인 중</p> : <>{published && <p>{published.universe_code !== "KOREA_ALL" && "전국 순위 확인 중 · "}{detailRankLabel(published)} {Number(published.rank_all).toLocaleString("ko-KR")}위 {published.regionalRankNote} · {formatKrwCompact(published.market_cap_krw)} · {published.snapshot_date} {calculationScope(published.household_count, published.total_household_count)}</p>}
+        {review ? <p className="my-4 text-xl font-semibold" data-testid="rental-review">임대 세대 확인 중</p> : currentEstimate ? null : <>{published && <p>{published.universe_code !== "KOREA_ALL" && "전국 순위 확인 중 · "}{detailRankLabel(published)} {Number(published.rank_all).toLocaleString("ko-KR")}위 {published.regionalRankNote} · {formatKrwCompact(published.market_cap_krw)} · {published.snapshot_date} {calculationScope(published.household_count, published.total_household_count)}</p>}
         {publicResult.status === "unavailable" && <p role="status">공표 정보를 불러오지 못했어요. 잠시 후 다시 확인해 주세요.</p>}
         {!published && <ComplexFactsSummary ranking={ranking} households={households} absent={publicResult.status === "not_found" && !facts.valuation?.published} />}
         {ranking && publicResult.status !== "ready" && <p className="mt-2 text-sm text-muted">
@@ -105,13 +112,13 @@ export default async function ComplexFactsPage({params, searchParams}: Props) {
         {publicResult.status === "not_found" && !ranking && !facts.valuation?.published && <UnrankedReason id={id} facts={facts} />}
         {publicResult.status === "not_found" && !ranking && !facts.valuation?.published && <HouseholdCorrectionNote id={id} />}
         </>}
-        <PeriodAreaChart key={"v2-"+id} complexId={id} />
-        {!review && canRequestMonthlyReference(id) && <ScopedMonthlyReferenceChart key={id} complexId={id} />}
+        {!currentEstimate && <PeriodAreaChart key={"v2-"+id} complexId={id} />}
+        {!currentEstimate && !review && canRequestMonthlyReference(id) && <ScopedMonthlyReferenceChart key={id} complexId={id} />}
         <LatestVerifiedSale asOf={weekly?.asOf} confirmedOnly={weekly?.confirmedOnly} complexId={id} sale={latest} historyHref={sales.length ? "#sales-heading" : null} />
         <AreaPriceComparison weekly={!!weekly && !weekly.historical} id={id} name={name} path={`/complex/${id}/facts`} query={query} salesArea={area} />
         <TradeFrequencyCard id={id} pointer={publicResult.row} archived={previousFrequency(facts.valuation?.groups, households, ranking?.sourceCutoff)} />
-        {!review && (publicResult.status === "ready" && Number(publicResult.row?.market_cap_krw) > 0 ? <details className="my-4"><summary className="cursor-pointer py-3 font-semibold">이전 산식 기록 보기</summary><FactsValuationCard id={id} households={households} evidence={facts.valuation} ranking={ranking} /></details> : <FactsValuationCard id={id} households={households} evidence={facts.valuation} ranking={ranking} />)}
-        {!review && !ranking && !facts.valuation?.published && <PublishedAmountComparison id={id} facts={facts} />}
+        {!currentEstimate && !review && (publicResult.status === "ready" && Number(publicResult.row?.market_cap_krw) > 0 ? <details className="my-4"><summary className="cursor-pointer py-3 font-semibold">이전 산식 기록 보기</summary><FactsValuationCard id={id} households={households} evidence={facts.valuation} ranking={ranking} /></details> : <FactsValuationCard id={id} households={households} evidence={facts.valuation} ranking={ranking} />)}
+        {!currentEstimate && !review && !ranking && !facts.valuation?.published && <PublishedAmountComparison id={id} facts={facts} />}
         <dl className="my-7 rounded-2xl border border-[var(--ko-border)] bg-surface p-5">
           <dt className="text-sm text-muted">{register ? "아파트 세대수" : facts.householdBasis ? "현재 확인한 단지 세대수" : "세대수"}</dt>
           <dd className="mt-1 text-2xl font-bold" data-testid="facts-households">{households === null ? "확인 중" : numbers.format(households) + "세대"}</dd>

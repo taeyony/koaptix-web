@@ -7,6 +7,7 @@ export type AreaSeries = Partial<MonthlyReview> & {
   policy: "strict" | "retro";
   cuts: string[];
   estimatedRent: boolean;
+  estimateBasis?: {date: string; coverage: number; twoCoverage?: number};
   reasons?: Record<string, string>;
 };
 export const periodNames = {weekly:"주별", monthly:"월별", yearly:"연도별"} as const;

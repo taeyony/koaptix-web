@@ -1,3 +1,4 @@
+import { ResearchNote } from "../../../components/ResearchNote";
 import { currentTop100 } from "../../../lib/koaptix/top100.server";
 import { townLink } from "../../../lib/koaptix/dong.server";
 import { getHomeRankDate as getTop100Edition } from "../../../lib/koaptix/queries";
@@ -5,7 +6,7 @@ import { RankPair } from "../../../components/study/Top100";
 import { calculationScope, detailRankLabel } from "../../../lib/koaptix/detailPublication";
 import { weeklySaleRecord } from "../../../lib/koaptix/weeklySales.server";
 import { activeReview } from "../../../lib/koaptix/rentalReview.server";
-import { activeEstimates } from "../../../lib/koaptix/estimatedPublication.server";
+import { findEstimate } from "../../../lib/koaptix/estimatedPublication.server";
 import { EstimateNote } from "../../../components/EstimateNote";
 import { ComplexFactsSummary } from "../../../components/ComplexFactsSummary";
 import type { Metadata } from "next";
@@ -76,13 +77,17 @@ export default async function ComplexSharePage({
     <Link className="mr-4 text-accent underline" href={`/ranking?universe=KOREA_ALL&complexId=${resolvedParams.id}`}>단지 상세 정보 보기 ↗</Link><Link className="text-accent underline" href={`/complex/${resolvedParams.id}/facts`}>단지 정보와 실거래 내역</Link>
   </main>;
   const [result, nationalEdition] = await Promise.all([getPublicPageComplexResult(resolvedParams.id, code),
-    code === "KOREA_ALL" ? getTop100Edition("KOREA_ALL").catch(()=>null) : Promise.resolve(null)]);
+    getTop100Edition("KOREA_ALL").catch(()=>null)]);
   const town = townLink(nationalEdition, resolvedParams.id);
-  const topRow = currentTop100(nationalEdition)?.rows.find(item=>item.id===resolvedParams.id);
+  const top = currentTop100(nationalEdition)?.rows.find(item=>item.id===resolvedParams.id);
+  const topRow = code === "KOREA_ALL" || top?.official === null ? top : undefined;
   const row = result.row;
-  const estimate = !row ? (await activeEstimates())?.rows.find(item=>item.id===resolvedParams.id) : undefined;
-  const facts = !row ? getLocalComplexFacts(resolvedParams.id) : null;
-  const archivedLocal = facts ? {name:facts.name, latestSale:summarizeLatestSales(facts.sales)} : getLocalSaleSnapshot(resolvedParams.id);
+  const estimate = !row ? findEstimate(resolvedParams.id,nationalEdition) : undefined;
+  const research = !row && topRow?.kind === "조사" && topRow.official === null ? topRow : undefined;
+  const currentEstimate = Boolean(estimate || research);
+  const showSales = !currentEstimate || (weekly && !weekly.historical && weekly.sales.length > 0);
+  const facts = !row && !currentEstimate ? getLocalComplexFacts(resolvedParams.id) : null;
+  const archivedLocal = currentEstimate ? null : facts ? {name:facts.name, latestSale:summarizeLatestSales(facts.sales)} : getLocalSaleSnapshot(resolvedParams.id);
   const local = weekly ? (weekly.name || archivedLocal || row ? {
     name: facts?.name ?? row?.apt_name_ko ?? weekly.name ?? archivedLocal?.name,
     latestSale: summarizeLatestSales(weekly.sales),
@@ -112,7 +117,7 @@ export default async function ComplexSharePage({
         {town && town.reasons.length > 0 && <p className="break-words text-sm leading-6 text-muted">
           동 순위 보류 · 금액 미확인 단지 {town.reasons.join(" · ")}
         </p>}
-        {topRow && <section aria-label="전국 순위"><small>{topRow.location}</small><RankPair row={topRow}/>{topRow.official==null && <p>{topRow.won.toLocaleString("ko-KR")}원 <span className="estimate-tag">추정</span></p>}</section>}
+        {topRow && <section aria-label="전국 순위"><small>{topRow.location}</small><RankPair row={topRow}/>{topRow.official==null && !estimate && <p>{topRow.won.toLocaleString("ko-KR")}원 <span className="estimate-tag">추정</span></p>}</section>}
         {estimate && <EstimateNote row={estimate} />}
         {row ? <>
           <p className="mt-4 text-body text-muted">{[row.sigungu_name, row.legal_dong_name].filter(Boolean).join(" ")} · 순위·시총 기준일 <time dateTime={row.snapshot_date}>{row.snapshot_date}</time> · 공표일 <time dateTime={row.published_at}>{new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Seoul"}).format(new Date(row.published_at))}</time></p>
@@ -132,7 +137,7 @@ export default async function ComplexSharePage({
             : <p className="mt-5 text-caption text-muted">공개 순위·지역·기준일이 확인된 단지만 비교할 수 있어요.</p>}
           <p className="mt-6 max-w-copy text-body leading-copy text-muted">실제 거래와 면적별 세대수를 바탕으로 계산한 단지 전체의 추정 가치예요. 집 한 채의 가격이나 실제 자금 유입액을 뜻하지 않습니다.</p>
           <div className="mt-6"><FormulaExplainer /></div>
-        </> : <>
+        </> : currentEstimate ? (research ? <ResearchNote row={research} pointer={nationalEdition}/> : null) : <>
           {topRow && topRow.official === null ? (
             <p role="status" className="mt-5 text-body leading-copy text-muted">
               공식 순위에는 아직 들지 않았어요. 위 금액은 추정이에요.
@@ -144,20 +149,20 @@ export default async function ComplexSharePage({
           <FactsValuationCard id={resolvedParams.id} evidence={facts.valuation} households={facts.households} ranking={savedRank} /></>}
           {canExplainAbsence && <PublishedAmountComparison id={resolvedParams.id} facts={facts} />}
         </>}
-        {!facts && code === "KOREA_ALL" && result.status === "not_found" && augustDirectoryReason(resolvedParams.id) && <p data-testid="unranked-reason" className="my-4 text-sm text-muted">2026-08-31 기준 · {augustDirectoryReason(resolvedParams.id)}</p>}
+        {!currentEstimate && !facts && code === "KOREA_ALL" && result.status === "not_found" && augustDirectoryReason(resolvedParams.id) && <p data-testid="unranked-reason" className="my-4 text-sm text-muted">2026-08-31 기준 · {augustDirectoryReason(resolvedParams.id)}</p>}
         {canExplainAbsence && <UnrankedReason id={resolvedParams.id} facts={facts} />}
-        {code === "KOREA_ALL" && result.status === "not_found" && !savedRank && !facts?.valuation?.published && <HouseholdCorrectionNote id={resolvedParams.id} />}
+        {!currentEstimate && code === "KOREA_ALL" && result.status === "not_found" && !savedRank && !facts?.valuation?.published && <HouseholdCorrectionNote id={resolvedParams.id} />}
         {(row || facts || estimate) && <TradeFrequencyCard id={resolvedParams.id} pointer={row} archived={previousFrequency(facts?.valuation?.groups, facts?.households, savedRank?.sourceCutoff)} />}
-        {(row || local) && <PeriodAreaChart key={"v2-"+resolvedParams.id} complexId={resolvedParams.id} />}
-        {(row || local) && canRequestMonthlyReference(resolvedParams.id, code, !!row) &&
+        {!currentEstimate && (row || local) && <PeriodAreaChart key={"v2-"+resolvedParams.id} complexId={resolvedParams.id} />}
+        {!currentEstimate && (row || local) && canRequestMonthlyReference(resolvedParams.id, code, !!row) &&
           <ScopedMonthlyReferenceChart key={resolvedParams.id} complexId={resolvedParams.id} />}
-        {row || local ? <LatestVerifiedSale complexId={resolvedParams.id} asOf={weekly?.asOf} confirmedOnly={weekly?.confirmedOnly} sale={local?.latestSale ?? null} /> : null}
-        {weekly && !weekly.sales.length && archivedLocal?.latestSale && <Link className="ko-text-link" href={`/complex/${resolvedParams.id}/facts?salesEdition=archive#sales-heading`}>이전 실거래 기록 보기</Link>}
-        {(row || local) && <AreaPriceComparison weekly={!!weekly && !weekly.historical} id={resolvedParams.id} name={row?.apt_name_ko ?? local?.name ?? "이 단지"}
+        {showSales && (row || local) ? <LatestVerifiedSale complexId={resolvedParams.id} asOf={weekly?.asOf} confirmedOnly={weekly?.confirmedOnly} sale={local?.latestSale ?? null} /> : null}
+        {!currentEstimate && weekly && !weekly.sales.length && archivedLocal?.latestSale && <Link className="ko-text-link" href={`/complex/${resolvedParams.id}/facts?salesEdition=archive#sales-heading`}>이전 실거래 기록 보기</Link>}
+        {showSales && (row || local) && <AreaPriceComparison weekly={!!weekly && !weekly.historical} id={resolvedParams.id} name={row?.apt_name_ko ?? local?.name ?? "이 단지"}
           path={`/complex/${resolvedParams.id}`} query={query} />}
         {facts && !row ? <Link href={`/complex/${resolvedParams.id}/facts`} className="ko-text-link mt-6 inline-flex min-h-12 items-center">단지 상세·실거래 보기 ↗</Link>
           : !scope.universeUnavailable ? <Link href={detailHref} className="mt-8 inline-flex min-h-12 items-center rounded-xl bg-[var(--ko-accent-soft)] px-5 font-semibold text-accent">{row ? "시총 변화 차트·상세 정보 보기 ↗" : "랭킹에서 단지 상태 확인 ↗"}</Link> : null}
-        <nav className="mt-8 flex flex-wrap gap-5 text-control text-accent" aria-label="단지 페이지 탐색">{facts && !row && !scope.universeUnavailable && <Link href={detailHref}>단지 상세 정보 보기 ↗</Link>}{!row && !local ? <Link className="ko-text-link" prefetch={false} href={`/complex/${resolvedParams.id}/facts`}>매매 실거래 내역</Link> : null}<Link className="ko-text-link" href="/play">다른 아파트 찾기</Link>{!scope.universeUnavailable ? <Link className="ko-text-link" href={`/ranking?${new URLSearchParams({ universe: code, view: "published" })}`}>{publicRegionLabel(code)} 공표 순위 보기</Link> : null}</nav>
+        <nav className="mt-8 flex flex-wrap gap-5 text-control text-accent" aria-label="단지 페이지 탐색">{facts && !row && !scope.universeUnavailable && <Link href={detailHref}>단지 상세 정보 보기 ↗</Link>}{!currentEstimate && !row && !local ? <Link className="ko-text-link" prefetch={false} href={`/complex/${resolvedParams.id}/facts`}>매매 실거래 내역</Link> : null}<Link className="ko-text-link" href="/play">다른 아파트 찾기</Link>{!scope.universeUnavailable ? <Link className="ko-text-link" href={`/ranking?${new URLSearchParams({ universe: code, view: "published" })}`}>{publicRegionLabel(code)} 공표 순위 보기</Link> : null}</nav>
         <p className="mt-10 text-caption leading-copy text-muted">공개 테스트 중 · 추정 시가총액과 순위는 참고 정보이며, 공식 가격지수나 투자 추천이 아닙니다.</p>
       </article>
     </div>

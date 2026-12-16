@@ -24,11 +24,11 @@ function EstimateHelp() {
   return <details className="estimate-help"><summary aria-label="추정 금액 설명">?</summary><p>{help}</p></details>;
 }
 
-export function SiteView({ row, back }: { row: RankRow; back: string }) {
+export function SiteView({ row, back, children }: { row: RankRow; back: string; children?: React.ReactNode }) {
   return <main className="top-study"><a href={back}>← 전국 상위 100곳</a><h1>{row.name}</h1><p>{row.location}</p>
-    <RankPair row={row}/><p className="site-money">{row.won.toLocaleString("ko-KR")}원
-    {row.official == null && <> <span className="estimate-tag">추정</span></>}</p>
-    {row.official == null && <EstimateHelp/>}</main>;
+    <RankPair row={row}/>{row.kind !== "별도" && <p className="site-money">{row.won.toLocaleString("ko-KR")}원
+    {row.official == null && <> <span className="estimate-tag">추정</span></>}</p>}
+    {children ?? (row.official == null && <EstimateHelp/>)}</main>;
 }
 
 export function TopTable({ board, link }: { board: Board; link: (row: RankRow) => string }) {
