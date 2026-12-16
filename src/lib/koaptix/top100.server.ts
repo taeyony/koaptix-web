@@ -1,3 +1,4 @@
+import evidence from "./data/regional-survey.json";
 import "server-only";
 import data from "./data/top100-edition.json";
 import type { Board } from "../../components/study/Top100";
@@ -13,5 +14,8 @@ export function currentTop100(current: Pointer | null | undefined): Board | null
       board.asOf !== p.date || current.snapshot_date !== p.date ||
       current.publication_event_id !== p.event || current.generation_id !== p.generation ||
       Number(current.publication_version) !== p.version || board.rows?.length !== 100) return null;
-  return board;
+  const e = evidence.publication;
+  if (p.date !== e.date || p.version !== e.version || p.generation !== e.generation || p.event !== e.event) return board;
+  const notes: Record<string, number> = evidence.supplements;
+  return {...board, rows: board.rows.map(r => r.kind === "조사" && notes[r.id] > 0 ? {...r, supplement: notes[r.id]} : r)};
 }

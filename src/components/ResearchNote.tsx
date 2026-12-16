@@ -28,6 +28,7 @@ export function ResearchNote({ row, pointer }: {row: RankRow; pointer: Pointer})
     entry?.[0] === row.won;
   const reason = same ? explanations[entry[1]] : undefined;
   return <section className="my-5 rounded-2xl border border-[var(--ko-border)] bg-surface p-4 text-sm leading-6">
+    {row.supplement && <p className="mb-1 text-muted">조사 추정에 쓰인 {row.supplement}세대 자료를 공시로 보완했어요.</p>}
     <p className="font-semibold text-muted">{pointer.snapshot_date} 기준 · 조사 추정</p>
     <p data-testid="current-exclusion" className="mt-2">공식 순위 미포함 · {reason ?? explanations.unknown}</p>
     {same && row.id === olympic.id && <>

@@ -8,6 +8,7 @@ export type RankRow = {
   official: number | null;
   won: number;
   kind: string;
+  supplement?: number;
 };
 
 export type Board = { asOf: string; rows: RankRow[]; waiting: string[] };
@@ -25,7 +26,7 @@ function EstimateHelp() {
 }
 
 export function SiteView({ row, back, children }: { row: RankRow; back: string; children?: React.ReactNode }) {
-  return <main className="top-study"><a href={back}>← 전국 상위 100곳</a><h1>{row.name}</h1><p>{row.location}</p>
+  return <main className="top-study"><a href={back}>← 전국 상위 100곳</a><h1>{row.name}</h1><p>{row.location}</p>{row.supplement && <p>{row.supplement}세대 자료를 공시로 보완했어요.</p>}
     <RankPair row={row}/>{row.kind !== "별도" && <p className="site-money">{row.won.toLocaleString("ko-KR")}원
     {row.official == null && <> <span className="estimate-tag">추정</span></>}</p>}
     {children ?? (row.official == null && <EstimateHelp/>)}</main>;
@@ -36,7 +37,7 @@ export function TopTable({ board, link }: { board: Board; link: (row: RankRow) =
     <p>{board.asOf} 기준</p>
     <EstimateHelp/><table><thead><tr><th scope="col">추정 포함 순위</th><th scope="col">단지</th><th scope="col">시가총액</th></tr></thead>
       <tbody>{board.rows.map(row => <tr key={row.id}><td>{row.rank}위</td>
-        <th scope="row"><a href={link(row)}>{row.name}</a><small className="rank-address">{row.location}</small></th><td title={row.won.toLocaleString("ko-KR")+"원"}>{wonText(row.won)}
+        <th scope="row"><a href={link(row)}>{row.name}</a><small className="rank-address">{row.location}{row.supplement && <span className="block">{row.supplement}세대 자료를 공시로 보완했어요.</span>}</small></th><td title={row.won.toLocaleString("ko-KR")+"원"}>{wonText(row.won)}
         {row.official == null && <> <span className="estimate-tag">추정</span></>}</td></tr>)}</tbody></table>
     <section><h2>확인 중인 단지</h2><ul>{board.waiting.map(name=><li key={name}>{name}</li>)}</ul></section></section>;
 }

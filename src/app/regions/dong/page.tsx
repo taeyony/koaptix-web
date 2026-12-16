@@ -1,7 +1,7 @@
+import { currentTowns, compatible, patchFor, Listing, SurveyNotice } from "../../../lib/koaptix/regionalSurvey.server";
 import Link from "next/link";
 import { getHomeRankDate } from "../../../lib/koaptix/queries";
-import { top100Href } from "../../../lib/koaptix/searchResults";
-import { compareTown, currentTowns, districtFor, districts, rankText } from "../../../lib/koaptix/dong.server";
+import { compareTown, districtFor, districts, rankText } from "../../../lib/koaptix/dong.server";
 import { DongPicker } from "./DongPicker";
 
 export const metadata = { title: "동별 시가총액 순위 | KOAPTIX", robots: { index: false, follow: true } };
@@ -15,7 +15,8 @@ export default async function TownPage({searchParams}: {searchParams: Promise<Pa
   const district = districtFor(read("district"), read("region"));
   const town = district?.[2].find(item => item[0] === read("dong"));
   const official = read("mode") === "official";
-  const active = town ? currentTowns(await getHomeRankDate("KOREA_ALL").catch(() => null)) : null;
+  const active = town ? currentTowns(await getHomeRankDate("KOREA_ALL").catch(() => null), official) : null;
+  const extra=active && !official && compatible(active.publication) && town ? patchFor(town[0],"towns") : undefined;
   const raw = active && town && active.boards[town[0]];
   const board = raw && compareTown(raw, official);
   const link = "/regions/dong?district=" + district?.[0] + "&dong=" + town?.[0];
@@ -43,9 +44,11 @@ export default async function TownPage({searchParams}: {searchParams: Promise<Pa
         <>
           <p className="text-sm leading-6 text-muted">{official ? "전국 공식 순위에 든 단지끼리 비교해요." :
             "추정 금액은 공식 순위와 합계에서 제외해요."}</p>
+          {extra && board.rows.some(r=>r[4]==="조사 추정") && <SurveyNotice overlap={extra.overlap} />}
           {board.held > 0 && <aside role="note" className="mt-3 rounded-xl bg-[var(--ko-accent-soft)] p-4 text-sm leading-6">
-            <p className="font-semibold">1위 표시 보류 · {board.held}곳의 금액이 확인되면 순위가 바뀔 수 있어요.</p>
-            <p className="mt-1 break-words">금액 미확인 · {board.reasons.join(" · ")}</p>
+            <p className="font-semibold">1위 표시 보류</p>
+            {(extra?.block ?? board.reasons).length>0 && <p className="mt-1 break-words">금액 미확인 · {(extra?.block ?? board.reasons).join(" · ")}</p>}
+            {!!extra?.overlap.length && <p className="mt-1 break-words">1위 표시 기준보다 금액 차이가 작아요 · {extra.overlap.join(" · ")}</p>}
             <details className="mt-2 text-muted">
               <summary className="cursor-pointer">어떻게 확인하나요?</summary>
               <p className="mt-1">최근 12개월 매매를 전용면적별로 비교해요. 거래가 없으면 이 동에서 확인된 세대당 최고 금액을 참고해요. 세대수가 더 많은 단지도 살피고, 모든 면적에 거래가 있어 최고가로 계산해도 선두에 못 미치면 제외해요.</p><p className="mt-1">K-apt에서 임대 전용으로 확인한 단지는 제외해요. 분양과 임대가 섞인 단지는 양쪽의 분양 세대수를 알 때 그 수로 비교해요. 확인이 어려우면 전체 세대수로 비교해요.</p>
@@ -54,7 +57,7 @@ export default async function TownPage({searchParams}: {searchParams: Promise<Pa
           <ul className="mt-4 space-y-3">
             {board.rows.map(([id, name, won, national, source], index) =>
               <li key={id} id={"apt-" + id} className="scroll-mt-24 rounded-2xl border border-[var(--ko-border)] bg-surface target:border-accent">
-                <Link className="block p-4 sm:p-5" prefetch={false} href={top100Href(id)}>
+                <Listing className="block p-4 sm:p-5" extra={!!extra} id={id}>
                   <span className="text-sm font-semibold text-accent" data-testid="dong-rank">
                     {official && board.rows.length === 1 && raw.rows.length > 1 ?
                       "이 동에서 공식 순위에 든 유일한 단지" : rankText(town[1], board, index)}
@@ -68,7 +71,7 @@ export default async function TownPage({searchParams}: {searchParams: Promise<Pa
                       <p className="mt-1 text-sm text-muted">{won.toLocaleString("ko-KR")}원</p>
                     </div>
                   </div>
-                </Link>
+                </Listing>
               </li>)}
           </ul>
         </>}

@@ -1,8 +1,8 @@
+import { compatible, patchFor, Listing, SurveyNotice, combined } from "../../../lib/koaptix/regionalSurvey.server";
 import type { Metadata } from "next";
 import Link from "next/link";
 import edition from "../../../lib/koaptix/data/district-edition.json";
 import { getHomeRankDate } from "../../../lib/koaptix/queries";
-import { top100Href } from "../../../lib/koaptix/searchResults";
 import { AreaList } from "./AreaList";
 
 type Board = {
@@ -27,10 +27,12 @@ export default async function AreaPage({ searchParams }: { searchParams: Promise
   const active = pointer && pointer.snapshot_date === p.date && pointer.generation_id === p.generation &&
     Number(pointer.publication_version) === p.version && pointer.publication_event_id === p.event;
   const board = Object.hasOwn(boards, id) ? boards[id] : undefined;
-  const rows = board?.rows.filter(r => !official || r[3]) ?? [];
-  const held = board?.held[Number(official)] ?? [];
+  const expanded=!official && compatible(p);
+  const extra=expanded ? patchFor(id,"zones") : undefined;
+  const rows=combined(board?.rows.filter(r => !official || r[3]) ?? [], extra);
+  const held = extra ? [...extra.block,...extra.overlap].map(name=>[name]) : board?.held[Number(official)] ?? [];
   const index = Object.entries(boards).map(([key, b]) =>
-    ({key, label:b.label, region:b.region, origin:b.origin, count:b.rows.length}))
+    ({key, label:b.label, region:b.region, origin:b.origin, count:b.rows.length+(expanded?(patchFor(key,"zones")?.add.length??0):0)}))
     .sort((a,b) => b.count - a.count || a.label.localeCompare(b.label, "ko"));
   return <main className="mx-auto max-w-4xl px-4 py-6 text-ink sm:px-8 sm:py-9">
     <nav className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold text-accent">
@@ -56,9 +58,10 @@ export default async function AreaPage({ searchParams }: { searchParams: Promise
         </nav>
         <p className="text-sm font-semibold">{rows.length.toLocaleString("ko-KR")}곳 · 시가총액순</p>
         {!official && <p className="mt-1 text-sm text-muted">추정 금액은 전국 공식 순위와 합계에 포함되지 않아요.</p>}
+        {extra && rows.some(r=>r[4]==="조사 추정") && <SurveyNotice overlap={extra.overlap} />}
         {rows.length > 1 && held.length > 0 && <aside data-testid="leader-hold" className="mt-4 rounded-xl bg-[var(--ko-accent-soft)] p-4 text-sm leading-6">
           <h2 className="font-bold">1위 표시 보류</h2>
-          <p className="mt-1 break-keep">금액이나 위치가 확인되면 1위가 바뀔 수 있어요.</p>
+          <p className="mt-1 break-keep">{extra?.overlap.length ? "1위 표시 기준보다 금액 차이가 작아요. 위치나 금액도 함께 확인해요." : "금액이나 위치가 확인되면 1위가 바뀔 수 있어요."}</p>
           <p className="mt-1 break-words">확인 대상 · {held.map(([name]) => name).join(", ")}</p>
           <details className="mt-2"><summary className="cursor-pointer font-semibold">어떻게 확인하나요?</summary><p className="mt-1">최근 12개월 매매를 전용면적별로 비교해요. 거래가 없으면 이 지구에서 확인된 세대당 최고 금액을 참고해요. 세대수가 더 많은 단지도 살피고, 모든 면적에 거래가 있어 최고가로 계산해도 선두에 못 미치면 제외해요.</p></details>
         </aside>}
@@ -66,7 +69,7 @@ export default async function AreaPage({ searchParams }: { searchParams: Promise
         <ol className="mt-4 divide-y divide-[var(--ko-border)] rounded-2xl border border-[var(--ko-border)] bg-surface">
           {rows.map(([key,name,amt,national,kind],i) =>
             <li key={key} id={"apt-"+key}>
-              <Link prefetch={false} href={top100Href(key)} className="block rounded-xl p-4 hover:bg-[var(--ko-accent-soft)] sm:p-5">
+              <Listing extra={!!extra} id={key} className="block rounded-xl p-4 hover:bg-[var(--ko-accent-soft)] sm:p-5">
                 <span data-testid="area-rank" className="text-sm font-semibold text-accent">
                   {rows.length === 1 ? official ? "이 지구에서 공식 순위에 든 유일한 단지" : "이 지구에서 금액이 확인된 유일한 단지" :
                     held.length ? "금액이 확인된 "+rows.length+"곳 중 "+(i+1)+"번째" :
@@ -80,7 +83,7 @@ export default async function AreaPage({ searchParams }: { searchParams: Promise
                     <p className="text-sm text-muted">{amt.toLocaleString("ko-KR")}원</p>
                   </div>
                 </div>
-              </Link>
+              </Listing>
             </li>)}
         </ol>
       </>}
