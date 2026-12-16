@@ -1,4 +1,5 @@
 import { currentTop100 } from "../../../lib/koaptix/top100.server";
+import { townLink } from "../../../lib/koaptix/dong.server";
 import { getHomeRankDate as getTop100Edition } from "../../../lib/koaptix/queries";
 import { RankPair } from "../../../components/study/Top100";
 import { calculationScope, detailRankLabel } from "../../../lib/koaptix/detailPublication";
@@ -76,6 +77,7 @@ export default async function ComplexSharePage({
   </main>;
   const [result, nationalEdition] = await Promise.all([getPublicPageComplexResult(resolvedParams.id, code),
     code === "KOREA_ALL" ? getTop100Edition("KOREA_ALL").catch(()=>null) : Promise.resolve(null)]);
+  const town = townLink(nationalEdition, resolvedParams.id);
   const topRow = currentTop100(nationalEdition)?.rows.find(item=>item.id===resolvedParams.id);
   const row = result.row;
   const estimate = !row ? (await activeEstimates())?.rows.find(item=>item.id===resolvedParams.id) : undefined;
@@ -106,6 +108,7 @@ export default async function ComplexSharePage({
       <article className="py-10" data-testid="public-complex-summary">
         <p className="text-control font-semibold text-accent">{publicRegionLabel(code)} · 공개 아파트 랭킹</p>
         <h1 className="mt-3 text-3xl font-bold leading-tight sm:text-5xl">{topRow?.name ?? row?.apt_name_ko ?? estimate?.name ?? local?.name ?? (result.status === "unavailable" ? "단지 정보를 불러오지 못했어요" : "공개 순위를 확인하지 못했어요")}</h1>
+        {town && <a href={town.href} className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-accent">{town.text} ↗</a>}
         {topRow && <section aria-label="전국 순위"><small>{topRow.location}</small><RankPair row={topRow}/>{topRow.official==null && <p>{topRow.won.toLocaleString("ko-KR")}원 <span className="estimate-tag">추정</span></p>}</section>}
         {estimate && <EstimateNote row={estimate} />}
         {row ? <>

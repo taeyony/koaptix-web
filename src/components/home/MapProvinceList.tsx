@@ -14,6 +14,7 @@ export function MapProvinceList({ directory }: { directory: MapDirectory }) {
     <section aria-label="지도 표본 지역 목록" data-testid="map-province-list"
       className="shrink-0 rounded-xl border border-[var(--ko-border)] bg-surface px-3 text-sm text-ink">
       <div className="flex flex-wrap items-center gap-x-5">
+        <Link href="/regions/dong" prefetch={false} className="inline-flex min-h-11 items-center font-semibold text-accent">동 순위 보기 ↗</Link>
         <details name="map-lists" className="min-w-0 open:w-full">
           <summary className="min-h-11 cursor-pointer py-3 font-semibold">
             {national ? "시도별" : "지역별"} 목록 · 표본 {complexCount.toLocaleString("ko-KR")}곳 중 {classified.toLocaleString("ko-KR")}곳

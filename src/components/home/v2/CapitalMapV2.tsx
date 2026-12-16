@@ -332,6 +332,7 @@ export function CapitalMapV2({ universeCode, universeLabel, universeUnavailable,
       <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[var(--ko-border)] pt-4 text-caption text-muted">
         <span>지도나 목록에서 지역을 선택해 보세요.</span>
         <Link href={`/map?universe=${encodeURIComponent(universeCode)}`} prefetch={false} className="ko-text-link inline-flex min-h-10 items-center font-semibold">지역별 시총을 지도에서 보기 ↗</Link>
+        <Link href="/regions/dong" prefetch={false} className="ko-text-link inline-flex min-h-11 items-center font-semibold">동 순위 보기 ↗</Link>
         <details data-testid="map-attribution">
           <summary className="cursor-pointer underline decoration-dotted underline-offset-4">지도 출처</summary>
           <p className="mt-2">도형 제작: <a className="ko-text-link" href="https://mapsvg.com/maps/south-korea">MapSVG</a>{" · "}<a className="ko-text-link" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>{" · 색상과 표시 방식 변경"}</p>

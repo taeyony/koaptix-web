@@ -16,6 +16,7 @@ export function DirectoryModeNav({ filters, active, publishedArea = false }: {
   }) : [{ key: "published", text: "공표 순위", href: publishedDirectoryHref(filters) }];
   const options = [
     ...boards,
+    { key: "dong", text: "동 순위", href: "/regions/dong?" + new URLSearchParams({region:filters.universe, district:filters.district || ""}).toString() },
     { key: "amount", text: "시총순", href: complexDirectoryHref({...filters, universe:region, order:"amount"}) },
     { key: "directory", text: "단지명순", href: complexDirectoryHref({...filters, universe:region, order:"name", asOf:undefined}) },
   ];
