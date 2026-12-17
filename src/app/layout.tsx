@@ -39,9 +39,13 @@ export default function RootLayout({
         <LimitedBetaNotice />
         <SiteUpdateNotice />
         <PublicationAutoRefresh>{children}</PublicationAutoRefresh>
-        <nav aria-label="개인정보 안내" className="border-t border-[var(--ko-border)] bg-surface px-5 py-2 text-center">
-          <Link prefetch={false} href="/privacy" className="inline-flex min-h-11 items-center text-sm font-semibold text-ink underline underline-offset-4">개인정보 처리방침</Link>
-        </nav>
+        <footer className="border-t border-[var(--ko-border)] bg-surface px-5 pb-20 pt-6 text-center">
+          <nav aria-label="서비스 정보" className="mx-auto flex max-w-3xl flex-wrap items-center justify-center gap-x-5">
+            {([["/about","운영자 소개"],["/contact","문의"],["/terms","이용약관"],["/privacy","개인정보 처리방침"]] as const).map(([href,name])=>
+              <Link key={href} prefetch={false} href={href} className="inline-flex min-h-11 items-center text-sm font-semibold text-ink underline underline-offset-4">{name}</Link>)}
+          </nav>
+          <p className="text-xs leading-6 text-muted">KOAPTIX · 신고 정정과 해제에 따라 자료가 달라질 수 있습니다.</p>
+        </footer>
       </body>
     </html>
   );

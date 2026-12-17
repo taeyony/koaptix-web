@@ -1,0 +1,82 @@
+/* Follow the page's outer content column, including its responsive padding. */
+.ko-scope {
+  --scope-pad: 1rem;
+  --scope-column: 84rem;
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+  word-break: keep-all;
+  line-height: 1.55;
+}
+body > aside.ko-scope[data-testid="limited-beta-notice"] {
+  padding-block: 0;
+  padding-inline: max(var(--scope-pad), (100% - var(--scope-column)) / 2);
+}
+.ko-scope a, .ko-scope button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 44px;
+  white-space: nowrap;
+}
+.ko-scope a {
+  color: var(--ko-accent);
+  text-decoration: underline;
+  text-underline-offset: .2em;
+  font-weight: 600;
+}
+.ko-scope button { margin-inline-start: auto; padding-inline: .5rem 0; }
+.ko-scope :is(a, button):focus-visible { outline: 2px solid var(--ko-focus); outline-offset: -2px; }
+
+/* Home, ranking, map and play each use a different full-width shell. */
+body:has(main.home-v3) > .ko-scope { --scope-pad: clamp(24px, 4.4vw, 72px); }
+@media (max-width: 760px) {
+  body:has(main.home-v3) > .ko-scope { --scope-pad: clamp(16px, 4.6vw, 28px); }
+}
+body:has(main[data-testid="ranking-page"]) > .ko-scope { --scope-pad: .5rem; --scope-column: var(--ko-board-width); }
+@media (min-width: 640px) {
+  body:has(main[data-testid="ranking-page"]) > .ko-scope { --scope-pad: 1rem; }
+}
+@media (min-width: 1024px) {
+  body:has(main[data-testid="ranking-page"]) > .ko-scope { --scope-pad: 1.25rem; }
+}
+body:has(main.ko-neon-page) > .ko-scope { --scope-column: 2560px; }
+@media (max-width: 767px) {
+  body:has(main.ko-neon-page) > .ko-scope { --scope-pad: .5rem; }
+}
+body:has(main[data-testid="ranking-play-page"]) > .ko-scope { --scope-column: 72rem; --scope-pad: 1.5rem; }
+@media (max-width: 600px) {
+  body:has(main[data-testid="ranking-play-page"]) > .ko-scope { --scope-pad: 1rem; }
+}
+
+body:has(main.oy-page) > .ko-scope { --scope-column: 70rem; }
+body:has(main.oy-article) > .ko-scope { --scope-column: 43rem; }
+body:has(main.top-study) > .ko-scope { --scope-column: 49.5rem; --scope-pad: 1.25rem; }
+
+/* Account for padding inside a capped main, or an unpadded column inside main. */
+body:has(main.max-w-2xl) > .ko-scope { --scope-outer: 42rem; }
+body:has(main.max-w-3xl) > .ko-scope { --scope-outer: 48rem; }
+body:has(main.max-w-4xl) > .ko-scope { --scope-outer: 56rem; }
+body:has(main:is(.max-w-2xl, .max-w-3xl, .max-w-4xl)) > .ko-scope {
+  --scope-column: calc(var(--scope-outer) - 2 * var(--scope-pad));
+}
+body:has(main.px-5) > .ko-scope { --scope-pad: 1.25rem; }
+body:has(main.p-6) > .ko-scope { --scope-pad: 1.5rem; }
+body:has(main > .max-w-3xl) > .ko-scope { --scope-column: 48rem; }
+body:has(main > .max-w-4xl) > .ko-scope { --scope-column: 56rem; }
+@media (min-width: 640px) {
+  body:has(main.sm\:px-8) > .ko-scope { --scope-pad: 2rem; }
+}
+@media (max-width: 359px) {
+  .ko-scope { gap: .4rem; }
+  .ko-scope button { padding-inline-start: .25rem; }
+}
+
+@media (max-width: 410px) {
+  body:has(main.top-study) > .ko-scope { --scope-pad: .8rem; }
+}
+/* /beta opens with its own summary above the play page. */
+body:has(#beta-scope) > .ko-scope { --scope-pad: 1.25rem; --scope-column: 56rem; }
+@media (min-width: 640px) {
+  body:has(#beta-scope) > .ko-scope { --scope-pad: 2rem; }
+}

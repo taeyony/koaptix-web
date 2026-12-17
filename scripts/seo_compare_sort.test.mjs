@@ -65,7 +65,7 @@ test("reader failure produces no synthetic SEO metrics or sitemap complex entrie
   assert.equal(await pages.getPublicPageComplex("5037", "KOREA_ALL"), null);
   const { default: sitemap } = load("src/app/sitemap.ts", { "../lib/koaptix/insights":insights, "../lib/koaptix/universes": universes, "../lib/koaptix/publicPageData": pages });
   const entries = await sitemap();
-  assert.deepEqual(Array.from(entries, e=>new URL(e.url).pathname), ["/","/play","/insights","/insights/example"]);
+  assert.deepEqual(Array.from(entries, e=>new URL(e.url).pathname), ["/","/play","/about","/contact","/terms","/privacy","/insights","/insights/example"]);
   assert.equal(entries.some(entry => entry.url.includes("/complex/")), false);
 });
 

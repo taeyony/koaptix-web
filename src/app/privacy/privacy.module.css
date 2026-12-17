@@ -1,53 +1,62 @@
 .policy {
-  width: min(100%, 46rem);
+  width: min(100%, 49rem);
   margin-inline: auto;
-  padding: clamp(1.5rem, 4vw, 3.5rem) clamp(1.25rem, 4vw, 2.5rem) 4rem;
+  padding: clamp(1.65rem, 5vw, 4rem) clamp(1.2rem, 4vw, 2.5rem) 4rem;
   color: var(--ko-ink);
-  line-height: 1.75;
+  line-height: 1.8;
   overflow-wrap: anywhere;
   word-break: keep-all;
+  letter-spacing: -.012em;
 }
-.policy a {
-  color: var(--ko-accent);
-  text-decoration: underline;
-  text-underline-offset: 0.22em;
+.policy a { color: var(--ko-accent); text-decoration: underline; text-underline-offset: .22em; }
+.policy :is(a, h2):focus-visible { outline: 2px solid var(--ko-focus); outline-offset: 3px; }
+.brand, .byline { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; color: var(--ko-muted); font-size: .875rem; }
+.brand a { text-decoration: none; font-weight: 850; letter-spacing: .07em; }
+.brand span, .byline time { border-inline-start: 1px solid var(--ko-border); padding-left: .75rem; line-height: 1; }
+.policy h1 { margin: .65rem 0 .75rem; font-size: clamp(1.95rem, 5.8vw, 2.8rem); font-weight: 800; line-height: 1.24; letter-spacing: -.055em; }
+.lead { font-size: clamp(1.05rem, 2vw, 1.18rem); line-height: 1.65; }
+.byline { margin-top: 1.2rem; }
+.tabs { display: flex; gap: clamp(.6rem, 3vw, 1.7rem); border-bottom: 1px solid var(--ko-border); margin-top: 1.6rem; flex-wrap: wrap; }
+.tabs a { display: flex; align-items: center; min-height: 46px; text-decoration: none; color: var(--ko-muted); font-weight: 650; font-size: clamp(.8125rem, 3.65vw, .95rem); border-bottom: 2px solid transparent; }
+.tabs a[aria-current], .tabs a:hover { color: var(--ko-accent); border-color: currentColor; }
+.policy section { margin-top: 2rem; }
+.policy section + section { padding-top: 1.7rem; border-top: 1px solid var(--ko-border); }
+.policy h2 { font-weight: 750; font-size: clamp(1.19rem, 3vw, 1.45rem); letter-spacing: -.035em; margin-bottom: .6rem; line-height: 1.45; scroll-margin-top: 6.5rem; }
+.policy :is(h3, dt) { font-size: 1.04rem; font-weight: 700; margin: 1.35rem 0 .35rem; }
+.policy dt:first-child { margin-top: 0; }
+.policy section p + p { margin-top: .75rem; }
+.contents { counter-reset: entry; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 0 1rem; padding: .75rem 1rem; border-radius: 12px; margin: 1.6rem 0; background: var(--ko-surface); border: 1px solid var(--ko-border); }
+.contents a { min-height: 44px; font-weight: 600; font-size: .94rem; text-decoration: none; display: flex; align-items: center; }
+.contents a:hover { text-decoration: underline; }
+.contents a::before { counter-increment: entry; content: counter(entry, decimal-leading-zero); margin-right: .7rem; font-size: .78rem; color: var(--ko-muted); font-variant-numeric: tabular-nums; }
+.contact { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .25rem .75rem; margin-top: 2.5rem; padding: 1.12rem 1.25rem; border-inline-start: 3px solid var(--ko-accent); background: var(--ko-surface); }
+.policy .email { display: inline-flex; align-items: center; gap: .55rem; min-height: 44px; font-size: 1.06rem; font-weight: 700; }
+.policy .email::after { content: "↗"; font-weight: 500; }
+.policy section > .email { margin-bottom: .5rem; }
+@media (max-width: 359px) {
+  .tabs { gap: 0; display: grid; grid-template-columns: repeat(2, 1fr); }
+  .tabs a { justify-content: center; }
 }
-.policy :is(a, h2):focus-visible {
-  outline: 2px solid var(--ko-focus);
-  outline-offset: 3px;
+
+
+:global(body):has(.policy) > [data-testid="limited-beta-notice"] {
+  --scope-pad: clamp(1.2rem, 4vw, 2.5rem);
+  --scope-column: calc(49rem - 2 * var(--scope-pad));
 }
-.home { display: inline-flex; align-items: center; min-height: 44px; }
-.policy h1 {
-  margin-block: 0.6rem;
-  font-size: clamp(2rem, 5vw, 2.85rem);
+.provider { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 1rem; line-height: 1.65; }
+.provider caption {
+  text-align: left;
+  padding: 1.7rem 0 .65rem;
+  font-size: 1.1rem;
   font-weight: 750;
-  line-height: 1.2;
-  letter-spacing: -0.04em;
+  border-bottom: 2px solid var(--ko-accent);
 }
-.policy p + p, .policy dd + dt, .policy dl + p { margin-top: 0.8rem; }
-.status, .contact {
-  margin-block: 1rem;
-  padding: 0.85rem 1rem;
-  background: var(--ko-surface);
-  border-inline-start: 3px solid var(--ko-accent);
+.provider caption span { display: block; font-size: .91rem; font-weight: 550; color: var(--ko-muted); }
+.provider th, .provider td { text-align: left; vertical-align: top; border-bottom: 1px solid var(--ko-border); }
+.provider th { width: 25%; background: var(--ko-surface); font-weight: 650; padding: .85rem .9rem; }
+.provider td { padding: .85rem .25rem .85rem 1.1rem; }
+.sources { display: flex; flex-wrap: wrap; gap: .45rem 1rem; }
+@media (max-width: 520px) {
+  .provider th { width: 27%; padding: .75rem .5rem; font-size: .91rem; }
+  .provider td { padding: .75rem 0 .75rem .75rem; font-size: .96rem; }
 }
-.status p, .contact p { margin-top: 0.25rem; }
-.contents {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-  gap: 0 1rem;
-  margin-top: 1.25rem;
-}
-.contents a { display: flex; align-items: center; min-height: 44px; }
-.policy section { margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--ko-border); }
-.policy h2 {
-  margin-bottom: 0.75rem;
-  font-size: clamp(1.25rem, 3vw, 1.5rem);
-  font-weight: 700;
-  line-height: 1.45;
-  scroll-margin-top: 1.5rem;
-}
-.policy :is(h3, dt) { font-weight: 650; }
-.policy dd { margin-top: 0.15rem; }
-.policy ul { padding-inline-start: 1.2rem; list-style: disc; }
-.policy ul a { display: inline-block; padding-block: 0.3rem; }
