@@ -23,6 +23,48 @@ export function patchFor(key:string, kind:"towns"|"zones") {
 export function combined(rows:Row[], patch?:Entry) {
   return patch?.add.length ? [...rows,...patch.add].sort((a,b)=>b[2]-a[2] || (a[0]<b[0]?-1:a[0]===b[0]?0:1)) : rows;
 }
+// Reuse the producer's overlap and block lists. No ranking threshold is derived here.
+export function closeRace(rows: Row[], patch?: Entry) {
+  if (!patch?.overlap.length || patch.block.length || rows.length < 2) return;
+  const [lead, ...others] = rows;
+  const rivals = others.filter(row => patch.overlap.includes(row[1]));
+  // Names alone cannot disambiguate duplicate competitors in a later edition.
+  if (rivals.length !== patch.overlap.length ||
+      patch.overlap.some(name => rivals.filter(row => row[1] === name).length !== 1)) return;
+  return { lead: lead[1], gaps: rivals.map(([id,name,amount]) => ({
+    id, name, won: lead[2] - amount,
+  })) };
+}
+export function CloseRace({race}: {race: NonNullable<ReturnType<typeof closeRace>>}) {
+  return <aside role="note" data-testid="close-race"
+    className="mt-4 rounded-2xl border border-[var(--ko-border)] bg-[var(--ko-accent-soft)] p-4 text-sm leading-6">
+    <p className="font-bold text-accent">1위 접전</p>
+    <p className="mt-1 break-keep">추정 금액을 포함하면 차이가 작아 1위를 확정하기 어려워요.</p>
+    <p className="mt-3 break-words font-semibold">금액 차이 · {race.lead} 기준</p>
+    <ul className="mt-1 divide-y divide-[var(--ko-border)]">
+      {race.gaps.map(gap => <li key={gap.id} className="flex flex-wrap justify-between gap-x-3 py-1">
+        <span className="break-words">{gap.name}</span>
+        <strong className="ml-auto whitespace-nowrap tabular-nums">{gap.won.toLocaleString("ko-KR")}원</strong>
+      </li>)}
+    </ul>
+  </aside>;
+}
+
+const surveyAmounts = new Map<string, number>();
+for (const town of Object.values(towns)) {
+  for (const [id,,won,,kind] of town.add) {
+    if (kind === "조사 추정" && Object.hasOwn(ids,id)) surveyAmounts.set(id,won);
+  }
+}
+export function currentSurvey(current:Pointer | null, id:string) {
+  const edition = published(current);
+  if (!edition || !compatible(edition.publication)) return;
+  const won = surveyAmounts.get(id);
+  if (!won) return;
+  const [sales, coverage] = ids[id];
+  return {date:publication.date, won, sales, coverage};
+}
+
 export function SurveyNotice({overlap}:{overlap:string[]}) {
   return <details className="mt-3 rounded-xl border border-[var(--ko-border)] px-4 py-3 text-sm leading-6">
     <summary className="cursor-pointer font-medium text-accent">조사 추정 금액과 1위는 어떻게 정하나요?</summary>
@@ -74,7 +116,8 @@ export function townLink(current: Pointer | null, id: string) {
     if (!district || !name) return;
     const board = compareTown(b);
     const patch=compatible(active.publication)?patchFor(town,"towns"):undefined;
-    return { reasons: patch?.block??board.reasons, overlap:patch?.overlap??[], href: "/regions/dong?district=" + district[0] + "&dong=" + town + "#apt-" + id,
-      text: district[1] + " " + (b.rows.length === 1 ? name + " · " : "") + rankText(name, board, index) };
+    const race = closeRace(board.rows, patch);
+    return { race, reasons: patch?.block??board.reasons, overlap:patch?.overlap??[], href: "/regions/dong?district=" + district[0] + "&dong=" + town + "#apt-" + id,
+      text: district[1] + " " + (b.rows.length === 1 ? name + " · " : "") + (race && !index ? name + " 1위 접전 · " + board.rows.length + "곳 중" : rankText(name, board, index)) };
   }
 }

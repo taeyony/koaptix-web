@@ -1,4 +1,5 @@
-import { compatible, patchFor, Listing, SurveyNotice, combined } from "../../../lib/koaptix/regionalSurvey.server";
+import type { Area } from "./AreaSummary";
+import { compatible, patchFor, closeRace, CloseRace, Listing, SurveyNotice, combined } from "../../../lib/koaptix/regionalSurvey.server";
 import type { Metadata } from "next";
 import Link from "next/link";
 import edition from "../../../lib/koaptix/data/district-edition.json";
@@ -30,22 +31,36 @@ export default async function AreaPage({ searchParams }: { searchParams: Promise
   const expanded=!official && compatible(p);
   const extra=expanded ? patchFor(id,"zones") : undefined;
   const rows=combined(board?.rows.filter(r => !official || r[3]) ?? [], extra);
+  const race = closeRace(rows, extra);
   const held = extra ? [...extra.block,...extra.overlap].map(name=>[name]) : board?.held[Number(official)] ?? [];
-  const index = Object.entries(boards).map(([key, b]) =>
-    ({key, label:b.label, region:b.region, origin:b.origin, count:b.rows.length+(expanded?(patchFor(key,"zones")?.add.length??0):0)}))
-    .sort((a,b) => b.count - a.count || a.label.localeCompare(b.label, "ko"));
+  const pparams = new URLSearchParams();
+  for (const k of ["sido","sgg","q"]) {
+    const value=q[k];
+    if (typeof value === "string" && value) pparams.set(k,value);
+  }
+  const back="/regions/jigu"+(pparams.size ? "?"+pparams : "");
+  // The list and detail share the exact same weekly rows and held states.
+  const index: Area[] = board || !active ? [] : Object.entries(boards).map(([key, b]): Area => {
+    const patch = compatible(p) ? patchFor(key,"zones") : undefined;
+    const all = combined(b.rows, patch);
+    const locked = patch ? patch.block.length + patch.overlap.length : b.held[0].length;
+    const state = all.length === 1 ? "유일 단지" : closeRace(all,patch) ? "1위 접전" : locked ? "1위 보류" : "1위";
+    const [,name,amount,national]=all[0];
+    return {key, label:b.label, region:b.region, origin:b.origin, count:all.length,
+      state, name, amount, estimate: !national};
+  }).sort((a,b) => b.count - a.count || a.label.localeCompare(b.label, "ko"));
   return <main className="mx-auto max-w-4xl px-4 py-6 text-ink sm:px-8 sm:py-9">
     <nav className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold text-accent">
       <Link prefetch={false} href="/regions/complexes">지역별 단지</Link>
       <Link prefetch={false} href="/regions/dong">동 순위</Link>
-      {id && <a href="/regions/jigu">모든 지구</a>}
+      {id && <a href={back}>모든 지구</a>}
     </nav>
     <h1 className="mt-5 break-keep text-2xl font-bold tracking-tight sm:text-3xl">
       {active && board ? board.label : "지구별 시가총액 순위"}
     </h1>
     {!active ? <p role="status" className="mt-6">현재 공표판과 지구 자료를 대조하고 있어요.</p> : <>
       <p className="mt-2 break-keep text-sm leading-6 text-muted">
-        {board && <>{board.region} · 원사업명 {board.origin}<br /></>}
+        {board && <>{board.region}{board.origin !== board.label && " · 원사업명 " + board.origin}<br /></>}
         {p.date} 기준 · 사업지구 경계는 실제 생활권과 다를 수 있어요.
       </p>
       {!board ? <>
@@ -54,12 +69,12 @@ export default async function AreaPage({ searchParams }: { searchParams: Promise
       </> : <>
         <nav className="my-5 flex gap-1 rounded-xl border border-[var(--ko-border)] p-1" aria-label="비교 범위">
           {modes.map((mode,i) => <a key={mode} className={control} aria-current={Number(official) === i ? "page" : undefined}
-            href={"/regions/jigu?id=" + id + (i ? "&mode=official" : "")}>{mode}</a>)}
+            href={"/regions/jigu?id=" + encodeURIComponent(id) + (pparams.size ? "&" + pparams : "") + (i ? "&mode=official" : "")}>{mode}</a>)}
         </nav>
         <p className="text-sm font-semibold">{rows.length.toLocaleString("ko-KR")}곳 · 시가총액순</p>
         {!official && <p className="mt-1 text-sm text-muted">추정 금액은 전국 공식 순위와 합계에 포함되지 않아요.</p>}
         {extra && rows.some(r=>r[4]==="조사 추정") && <SurveyNotice overlap={extra.overlap} />}
-        {rows.length > 1 && held.length > 0 && <aside data-testid="leader-hold" className="mt-4 rounded-xl bg-[var(--ko-accent-soft)] p-4 text-sm leading-6">
+        {race ? <CloseRace race={race}/> : rows.length > 1 && held.length > 0 && <aside data-testid="leader-hold" className="mt-4 rounded-xl bg-[var(--ko-accent-soft)] p-4 text-sm leading-6">
           <h2 className="font-bold">1위 표시 보류</h2>
           <p className="mt-1 break-keep">{extra?.overlap.length ? "1위 표시 기준보다 금액 차이가 작아요. 위치나 금액도 함께 확인해요." : "금액이나 위치가 확인되면 1위가 바뀔 수 있어요."}</p>
           <p className="mt-1 break-words">확인 대상 · {held.map(([name]) => name).join(", ")}</p>

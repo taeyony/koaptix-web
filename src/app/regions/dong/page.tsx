@@ -1,4 +1,4 @@
-import { currentTowns, compatible, patchFor, Listing, SurveyNotice } from "../../../lib/koaptix/regionalSurvey.server";
+import { currentTowns, compatible, patchFor, closeRace, CloseRace, Listing, SurveyNotice } from "../../../lib/koaptix/regionalSurvey.server";
 import Link from "next/link";
 import { getHomeRankDate } from "../../../lib/koaptix/queries";
 import { compareTown, districtFor, districts, rankText } from "../../../lib/koaptix/dong.server";
@@ -20,6 +20,7 @@ export default async function TownPage({searchParams}: {searchParams: Promise<Pa
   const raw = active && town && active.boards[town[0]];
   const board = raw && compareTown(raw, official);
   const link = "/regions/dong?district=" + district?.[0] + "&dong=" + town?.[0];
+  const race = board && closeRace(board.rows, extra);
   return <main className="mx-auto max-w-3xl px-4 py-5 text-ink sm:px-8 sm:py-8">
     <nav className="flex gap-5 text-sm font-semibold text-accent">
       <Link prefetch={false} href="/regions/jigu">지구 순위</Link>
@@ -28,7 +29,7 @@ export default async function TownPage({searchParams}: {searchParams: Promise<Pa
     </nav>
     <h1 className="mt-4 text-2xl sm:mt-7 sm:text-3xl font-bold tracking-tight">동별 시가총액 순위</h1>
     <p className="mt-2 text-sm leading-6 text-muted">법정동 기준 · 이 페이지 주소로 목록을 공유해요.</p>
-    <DongPicker key={link} options={districts} district={district?.[0] || ""} town={town?.[0] || ""} official={official} />
+    <DongPicker selected={read("sido")} key={link} options={districts} district={district?.[0] || ""} town={town?.[0] || ""} official={official} />
     {!town && params.dong !== undefined && <p role="alert" className="mt-5">시·군·구와 읍·면·동을 다시 확인해 주세요.</p>}
     {district && town && <section className="mt-6 sm:mt-10" aria-label="동별 비교">
       <p className="text-sm text-muted">{district[1]}{active && " · " + active.publication.date + " 기준"}</p>
@@ -45,7 +46,7 @@ export default async function TownPage({searchParams}: {searchParams: Promise<Pa
           <p className="text-sm leading-6 text-muted">{official ? "전국 공식 순위에 든 단지끼리 비교해요." :
             "추정 금액은 공식 순위와 합계에서 제외해요."}</p>
           {extra && board.rows.some(r=>r[4]==="조사 추정") && <SurveyNotice overlap={extra.overlap} />}
-          {board.held > 0 && <aside role="note" className="mt-3 rounded-xl bg-[var(--ko-accent-soft)] p-4 text-sm leading-6">
+          {race ? <CloseRace race={race}/> : board.held > 0 && <aside role="note" className="mt-3 rounded-xl bg-[var(--ko-accent-soft)] p-4 text-sm leading-6">
             <p className="font-semibold">1위 표시 보류</p>
             {(extra?.block ?? board.reasons).length>0 && <p className="mt-1 break-words">금액 미확인 · {(extra?.block ?? board.reasons).join(" · ")}</p>}
             {!!extra?.overlap.length && <p className="mt-1 break-words">1위 표시 기준보다 금액 차이가 작아요 · {extra.overlap.join(" · ")}</p>}
@@ -60,7 +61,7 @@ export default async function TownPage({searchParams}: {searchParams: Promise<Pa
                 <Listing className="block p-4 sm:p-5" extra={!!extra} id={id}>
                   <span className="text-sm font-semibold text-accent" data-testid="dong-rank">
                     {official && board.rows.length === 1 && raw.rows.length > 1 ?
-                      "이 동에서 공식 순위에 든 유일한 단지" : rankText(town[1], board, index)}
+                      "이 동에서 공식 순위에 든 유일한 단지" : race && !index ? town[1] + " · 금액이 확인된 " + board.rows.length + "곳 중 1번째" : rankText(town[1], board, index)}
                   </span>
                   <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:justify-between">
                     <div><h3 className="text-lg font-bold">{name}</h3>

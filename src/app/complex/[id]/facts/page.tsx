@@ -1,3 +1,4 @@
+import { currentSurvey } from "../../../../lib/koaptix/regionalSurvey.server";
 import { currentTop100 } from "../../../../lib/koaptix/top100.server";
 import { getHomeRankDate } from "../../../../lib/koaptix/queries";
 import { ResearchNote } from "../../../../components/ResearchNote";
@@ -94,12 +95,24 @@ export default async function ComplexFactsPage({params, searchParams}: Props) {
   const pointer = !published && !review ? await getHomeRankDate("KOREA_ALL").catch(()=>null) : null;
   const estimate = findEstimate(id,pointer);
   const research = currentTop100(pointer)?.rows.find(row=>row.id===id && row.kind==="조사");
-  const currentEstimate = Boolean(estimate || research);
+  const survey = !published && !estimate && !research && !review ? currentSurvey(pointer, id) : undefined;
+  const currentEstimate = Boolean(estimate || research || survey);
   return <main className="min-h-screen bg-[var(--ko-bg)] px-4 py-6 text-ink sm:px-8">
     <div className="mx-auto max-w-3xl">
       <article className="py-8">
         <p className="text-sm font-semibold text-accent">단지 상세</p>
         <h1 className="mt-2 text-3xl font-bold">{name}</h1>
+        {survey && <section aria-label="지역 조사 추정" data-testid="current-survey"
+          className="mt-4 rounded-2xl border border-[var(--ko-border)] bg-surface p-4 sm:p-5">
+          <p className="flex flex-wrap items-center gap-2 text-sm">
+            <strong className="rounded-full bg-[var(--ko-accent-soft)] px-3 py-1 text-accent">조사 추정</strong>
+            <span>공식 순위 밖</span>
+          </p>
+          <p className="mt-3 text-2xl font-bold tabular-nums">{numbers.format(survey.won)}원</p>
+          <p className="mt-1 text-sm text-muted"><time dateTime={survey.date}>{survey.date}</time> 기준 · 단지 전체 추정 금액</p>
+          <p className="mt-3 break-keep text-sm leading-6">최근 12개월 매매 {numbers.format(survey.sales)}건을 바탕으로 계산했어요. 거래가 확인된 면적의 세대 비중은 {survey.coverage}%예요.</p>
+          <p className="mt-1 break-keep text-sm text-muted">동·지구 순위 비교에 쓰는 금액이에요. 전국 공식 순위와 합계에서는 제외해요.</p>
+        </section>}
         {estimate && <EstimateNote row={estimate} />}
         {research && <ResearchNote row={research} pointer={pointer}/>}
         <p className="mt-2 text-muted" data-testid="facts-location">{location}</p>
@@ -112,6 +125,13 @@ export default async function ComplexFactsPage({params, searchParams}: Props) {
         {publicResult.status === "not_found" && !ranking && !facts.valuation?.published && <UnrankedReason id={id} facts={facts} />}
         {publicResult.status === "not_found" && !ranking && !facts.valuation?.published && <HouseholdCorrectionNote id={id} />}
         </>}
+        {survey && <details data-testid="survey-history" className="my-3 text-sm leading-6">
+          <summary className="cursor-pointer py-2 font-medium text-muted">이전 순위와 산정 기록 보기</summary>
+          <ComplexFactsSummary ranking={ranking} households={households} absent={!ranking && !facts.valuation?.published} />
+          {!ranking && !facts.valuation?.published && <UnrankedReason id={id} facts={facts} />}
+          {!ranking && !facts.valuation?.published && <HouseholdCorrectionNote id={id} />}
+          <FactsValuationCard id={id} households={households} evidence={facts.valuation} ranking={ranking} />
+        </details>}
         {!currentEstimate && <PeriodAreaChart key={"v2-"+id} complexId={id} />}
         {!currentEstimate && !review && canRequestMonthlyReference(id) && <ScopedMonthlyReferenceChart key={id} complexId={id} />}
         <LatestVerifiedSale asOf={weekly?.asOf} confirmedOnly={weekly?.confirmedOnly} complexId={id} sale={latest} historyHref={sales.length ? "#sales-heading" : null} />
