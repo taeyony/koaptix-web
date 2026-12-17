@@ -189,7 +189,7 @@ test("public pair reader reuses exact existing ID reads and rejects a publicatio
 });
 
 test("pair metadata names both apartments and current date; changed shared dates are explicit and image is publication-bound", async () => {
-  const scoped = loader({ [lib("publicPageData")]: { PUBLIC_SITE_ORIGIN: "https://www.koaptix.com", getPublicPageComparison: async () => getComparisonFacts([left, right]) } });
+  const scoped = loader({ [lib("share/cards")]: {}, [lib("publicPageData")]: { PUBLIC_SITE_ORIGIN: "https://www.koaptix.com", getPublicPageComparison: async () => getComparisonFacts([left, right]) } });
   const { buildComparisonMetadata } = scoped(lib("metadata.ts"));
   const meta = await buildComparisonMetadata(["5084", "5037"], "KOREA_ALL", "2026-08-24");
   assert.match(meta.title, /헬리오시티 vs 잠실엘스/);

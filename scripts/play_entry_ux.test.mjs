@@ -30,6 +30,7 @@ function HomeV2Search() { return null; }
 function Link() { return null; }
 function pageWith(reader) {
   return load(read("src/app/play/page.tsx"), {
+    "../../lib/koaptix/share/cards": {share:()=>({})},
     "../../lib/koaptix/regionChoices": choices,
     react: React, "react/jsx-runtime": jsxRuntime,
     "next/link": { default: Link },

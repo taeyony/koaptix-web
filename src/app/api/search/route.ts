@@ -727,11 +727,11 @@ async function fetchDiscoveryCandidateIds(
     ]);
 
     if (complexResult.error) {
-      console.info("[API /api/search] discovery complex-name probe skipped");
+      console.info("SEARCH_01");
     }
 
     if (aliasResult.error) {
-      console.info("[API /api/search] discovery alias-name probe skipped");
+      console.info("SEARCH_02");
     }
 
     for (const id of complexIdSetFromRows(complexResult.data)) {
@@ -753,7 +753,7 @@ async function fetchDiscoveryCandidateIds(
       .limit(regionSourceLimit);
 
     if (regionResult.error) {
-      console.info("[API /api/search] discovery region probe skipped");
+      console.info("SEARCH_03");
       continue;
     }
 
@@ -855,7 +855,7 @@ async function fetchDiscoveryEvidenceSet(
     .limit(complexIds.length * 4);
 
   if (error) {
-    console.info("[API /api/search] discovery evidence skipped");
+    console.info("SEARCH_04");
     return new Set<string>();
   }
 
@@ -984,11 +984,11 @@ async function loadGenericDiscoverySeeds(
   if (regionMapResult.error) throw regionMapResult.error;
 
   if (aliasResult.error) {
-    console.info("[API /api/search] discovery generic alias evidence skipped");
+    console.info("SEARCH_05");
   }
 
   if (externalIdResult.error) {
-    console.info("[API /api/search] discovery generic external-id evidence skipped");
+    console.info("SEARCH_06");
   }
 
   const complexById = keyRowsByComplexId(
@@ -1009,12 +1009,12 @@ async function loadGenericDiscoverySeeds(
     missingRegionIds,
   );
   if (fallbackHydration.failure) {
-    console.info("[API /api/search] discovery region fallback skipped");
+    console.info("SEARCH_07");
   } else if (
     missingRegionIds.length > 0 &&
     fallbackHydration.evidence.length === 0
   ) {
-    console.info("[API /api/search] discovery region fallback unresolved");
+    console.info("SEARCH_08");
   }
   const resolvedRegionById = mergeDiscoveryRegionEvidence(
     candidateIds,
@@ -1071,7 +1071,7 @@ async function loadGenericDiscoverySeeds(
 
       if (!assessment.passes || !complex || !regionMap) {
         if (regionEvidence?.source === "APT_COMPLEX_REGION_FALLBACK") {
-          console.info("[API /api/search] discovery fallback assessment excluded");
+          console.info("SEARCH_09");
         }
         return null;
       }
@@ -1249,11 +1249,11 @@ async function loadDiscoveryCandidates(
     );
 
     if (aliasResult.error) {
-      console.info("[API /api/search] discovery alias evidence skipped");
+      console.info("SEARCH_10");
     }
 
     if (externalIdResult.error) {
-      console.info("[API /api/search] discovery external-id evidence skipped");
+      console.info("SEARCH_11");
     }
 
     return dedupeDiscoveryByComplexId(
@@ -1287,7 +1287,7 @@ async function loadDiscoveryCandidates(
           )
         ) {
           if (regionEvidence?.source === "APT_COMPLEX_REGION_FALLBACK") {
-            console.info("[API /api/search] discovery fallback partition excluded");
+            console.info("SEARCH_12");
           }
           return null;
         }
@@ -1344,7 +1344,7 @@ async function loadDiscoveryCandidates(
     )
       .slice(0, SEARCH_DISCOVERY_CANDIDATE_LIMIT);
   } catch {
-    console.info("[API /api/search] discovery candidates skipped");
+    console.info("SEARCH_13");
 
     throw new Error("DISCOVERY_LOOKUP_FAILED");
   }
@@ -2090,7 +2090,7 @@ async function loadRegionAuxiliaryItems(
 
         return matchedItems;
       } catch {
-        console.info("[API /api/search] regional auxiliary skipped");
+        console.info("SEARCH_14");
 
         return [] as RankingItem[];
       }
@@ -2221,7 +2221,7 @@ async function loadRegionalNameCompanionItems(
   try {
     namedRows = preloadedRows ?? await loadPublishedNameMatches(createDiscoverySupabase(), intent.nameQuery, enabledCodes);
   } catch {
-    console.info("[API /api/search] regional named publication lookup unavailable");
+    console.info("SEARCH_15");
     return [];
   }
 
@@ -2243,7 +2243,7 @@ async function loadRegionalNameCompanionItems(
           namedRows.filter(row => row.universe_code === resolution.renderedUniverseCode),
         );
       } catch {
-        console.info("[API /api/search] regional name companion skipped");
+        console.info("SEARCH_16");
 
         return [] as ScoredRegionalNameCompanionItem[];
       }
@@ -2337,7 +2337,7 @@ async function loadGlobalAuxiliaryItems(
       globalLimit,
     );
   } catch {
-    console.info("[API /api/search] global auxiliary skipped");
+    console.info("SEARCH_17");
 
     return [];
   }
@@ -2636,7 +2636,7 @@ async function readLive(request: NextRequest) {
           namedMatches.filter(row => row.universe_code === requestedUniverseCode),
         );
       } catch {
-        console.info("[API /api/search] rank-visible fallback skipped");
+        console.info("SEARCH_18");
       }
     }
 
@@ -2758,12 +2758,12 @@ async function readLive(request: NextRequest) {
         }
 
         if (scopedRankAuthorityFailure) {
-          console.info("[API /api/search] scoped KOREA authority skipped");
+          console.info("SEARCH_19");
         }
       } catch {
         scopedRankAuthorityFailure =
           "KOREA_RANK_AUTHORITY_LOOKUP_FAILED";
-        console.info("[API /api/search] scoped KOREA authority skipped");
+        console.info("SEARCH_20");
       }
     }
 
@@ -2804,15 +2804,15 @@ async function readLive(request: NextRequest) {
         );
 
         if (scopedRankedResult.failure) {
-          console.info("[API /api/search] scoped ranked restoration skipped");
+          console.info("SEARCH_21");
         } else if (
           scopedRankedResult.stats.mapCanonicalDisagreementCount > 0
         ) {
-          console.info("[API /api/search] scoped ranked map authority retained");
+          console.info("SEARCH_22");
         }
       } catch {
         localItems = [];
-        console.info("[API /api/search] scoped ranked restoration skipped");
+        console.info("SEARCH_23");
       }
     }
     const globalItems =
@@ -2899,7 +2899,7 @@ async function readLive(request: NextRequest) {
       },
     );
   } catch {
-    console.error("[API /api/search] failed:");
+    console.error("SEARCH_24");
     if (locationOnly.length || directory?.hits.length) {
       const discoveryPrice = await currentDiscoveryPrice(locationOnly);
       return NextResponse.json({

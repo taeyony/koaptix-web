@@ -1,3 +1,4 @@
+import { share } from "../lib/koaptix/share/cards";
 import { readHomeMapEdition } from "../lib/koaptix/homeMapEdition.server";
 import { HomeV2Terminal } from "../components/home/v2/HomeV2Terminal";
 import {
@@ -52,3 +53,5 @@ export default async function Home({
     />
   );
 }
+
+export const metadata=share("home","/");

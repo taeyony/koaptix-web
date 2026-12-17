@@ -1,10 +1,19 @@
+import { share } from "../../../lib/koaptix/share/cards";
 import { currentTowns, compatible, patchFor, closeRace, CloseRace, Listing, SurveyNotice } from "../../../lib/koaptix/regionalSurvey.server";
 import Link from "next/link";
 import { getHomeRankDate } from "../../../lib/koaptix/queries";
 import { compareTown, districtFor, districts, rankText } from "../../../lib/koaptix/dong.server";
 import { DongPicker } from "./DongPicker";
 
-export const metadata = { title: "동별 시가총액 순위 | KOAPTIX", robots: { index: false, follow: true } };
+export async function generateMetadata({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}) {
+  const q=await searchParams;
+  const read=(k:string)=>typeof q[k]==="string" ? q[k].trim() : "";
+  const district=districtFor(read("district"),read("region"));
+  const key=district?.[2].find(t=>t[0]===read("dong"))?.[0];
+  const official=read("mode")==="official";
+  const tags=key?share("dong","/regions/dong?district="+district![0]+"&dong="+key+(official?"&mode=official":""),key,official):share("towns","/regions/dong");
+  return {...tags,robots:{index:false,follow:true}};
+}
 const money = (won: number) => won >= 1e12 ? (won / 1e12).toFixed(2) + "조 원" :
   won >= 1e8 ? (won / 1e8).toLocaleString("ko-KR", {maximumFractionDigits: 1}) + "억 원" : won.toLocaleString("ko-KR") + "원";
 

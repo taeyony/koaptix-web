@@ -1,3 +1,4 @@
+import { share } from "../../../lib/koaptix/share/cards";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -9,9 +10,10 @@ export const dynamicParams=false;
 export function generateStaticParams(){return getInsights().map(a=>({slug:a.slug}))}
 export async function generateMetadata({params}:Props):Promise<Metadata>{
   const a=getInsight((await params).slug);if(!a)return {};
+  const image=share("article",insightPath(a),a.slug);
   return {title:a.title+" | 코앱틱스의 생각",description:a.summary,authors:[{name:a.author,url:"/insights#editorial-policy"}],
-    alternates:{canonical:insightPath(a)},openGraph:{type:"article",title:a.title,description:a.summary,url:insightPath(a),siteName:"KOAPTIX",locale:"ko_KR",publishedTime:a.publishedAt,modifiedTime:a.modifiedAt,authors:[a.author],section:a.category},
-    twitter:{card:"summary",title:a.title,description:a.summary}};
+    alternates:{canonical:insightPath(a)},openGraph:{...image.openGraph,type:"article",title:a.title,description:a.summary,url:insightPath(a),siteName:"KOAPTIX",locale:"ko_KR",publishedTime:a.publishedAt,modifiedTime:a.modifiedAt,authors:[a.author],section:a.category},
+    twitter:image.twitter};
 }
 export default async function Article({params}:Props){
   const a=getInsight((await params).slug);if(!a)notFound();

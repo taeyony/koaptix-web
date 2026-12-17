@@ -48,8 +48,6 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const resolvedParams = await params;
   const query = await searchParams;
-  const review = await activeReview(resolvedParams.id);
-  if (review) return {title: review+" · 임대 세대 확인 중 | KOAPTIX"};
   return buildComplexMetadata(resolvedParams.id, query.universe ?? "KOREA_ALL");
 }
 

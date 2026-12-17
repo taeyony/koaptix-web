@@ -1,6 +1,6 @@
+import { share } from "../../../lib/koaptix/share/cards";
 import type { Area } from "./AreaSummary";
 import { compatible, patchFor, closeRace, CloseRace, Listing, SurveyNotice, combined } from "../../../lib/koaptix/regionalSurvey.server";
-import type { Metadata } from "next";
 import Link from "next/link";
 import edition from "../../../lib/koaptix/data/district-edition.json";
 import { getHomeRankDate } from "../../../lib/koaptix/queries";
@@ -12,7 +12,13 @@ type Board = {
   held: [string, string][][];
 };
 type Query = Record<string, string | string[] | undefined>;
-export const metadata: Metadata = { title: "지구별 시가총액 순위 | KOAPTIX", robots: { index:false, follow:true } };
+export async function generateMetadata({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}) {
+  const q=await searchParams;
+  const read=(k:string)=>typeof q[k]==="string" ? q[k].trim() : "";
+  const id=read("id"), official=read("mode")==="official";
+  const tags=id?share("jigu","/regions/jigu?id="+encodeURIComponent(id)+(official?"&mode=official":""),id,official):share("zones","/regions/jigu");
+  return {...tags,robots:{index:false,follow:true}};
+}
 const boards = edition.boards as unknown as Record<string, Board>;
 const won = (n: number) => n >= 1e12 ? (n / 1e12).toFixed(2) + "조 원" :
   (n / 1e8).toLocaleString("ko-KR", { maximumFractionDigits: 1 }) + "억 원";

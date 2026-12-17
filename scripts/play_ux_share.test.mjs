@@ -1,3 +1,4 @@
+import {shared} from "./share-test-loader.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -90,14 +91,19 @@ test("an absent selected public complex is an empty result, while an empty board
 });
 
 test("share metadata names the complex, actual public date and scope; missing data never invents metrics", async () => {
-  const metadata = moduleFrom(read("src/lib/koaptix/metadata.ts"), { require: id => id === "../formatters" ? moduleFrom(read("src/lib/formatters.ts")) : ({ getPublicPageComplex: async () => fixture, PUBLIC_SITE_ORIGIN: "https://www.koaptix.com", publicRegionLabel: code => code }) });
-  const result = await metadata.buildComplexMetadata("5037");
-  assert.match(result.title, /잠실엘스.*KOAPTIX/);
-  assert.match(result.description, /2026-08-31 기준.*전국 공개 랭킹 2위/);
-  assert.equal(result.openGraph.url, "/complex/5037");
-  assert.equal(result.openGraph.images[0].url, "/complex/5037/opengraph-image?v=2");
+  const metadata = moduleFrom(read("src/lib/koaptix/metadata.ts"), { require: id => id === "./share/cards" ? shared : {PUBLIC_SITE_ORIGIN:"https://www.koaptix.com"} });
+  const result = await metadata.buildComplexMetadata("5084");
+  const data=JSON.parse(read("src/lib/koaptix/data/dong-edition.json"));
+  const row=Object.values(data.boards).flatMap(b=>b.rows).find(r=>r[0]==="5084");
+  assert.match(result.title, /헬리오시티.*KOAPTIX/);
+  assert.ok(result.description.includes(data.publication.date+" 기준 · 전국 공개 랭킹 "+row[3]+"위"));
+  assert.equal(result.openGraph.url, "/complex/5084");
+  const url=new URL(result.openGraph.images[0].url,"https://www.koaptix.com");
+  assert.equal(url.pathname,"/share-card");
+  assert.equal(url.searchParams.get("id"),"5084");
+  assert.ok(url.searchParams.get("v").includes(data.publication.event));
   assert.doesNotMatch(result.description, /최근 7일|0.00%|LIVE/);
-  const missing = moduleFrom(read("src/lib/koaptix/metadata.ts"), { require: id => id === "../formatters" ? moduleFrom(read("src/lib/formatters.ts")) : ({ getPublicPageComplex: async () => null, PUBLIC_SITE_ORIGIN: "https://www.koaptix.com", publicRegionLabel: code => code }) });
-  const fallback = await missing.buildComplexMetadata("5037");
+  const fallback = await metadata.buildComplexMetadata("unknown");
+  assert.equal(fallback.description,shared.fallback.description);
   assert.doesNotMatch(fallback.description, /0위|0원|0.00%|LIVE/);
 });

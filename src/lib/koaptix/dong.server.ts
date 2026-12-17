@@ -6,7 +6,7 @@ import type { getHomeRankDate } from "./queries";
 export type District = [code: string, label: string, towns: [string, string][]];
 type Entry = [id: string, name: string, won: number, national: number, source: string];
 type Board = { held: number; officialHeld: number; reasons: string[]; officialReasons: string[]; rows: Entry[] };
-type Pointer = Awaited<ReturnType<typeof getHomeRankDate>>;
+type Pointer = Pick<NonNullable<Awaited<ReturnType<typeof getHomeRankDate>>>, "snapshot_date"|"publication_version"|"generation_id"|"publication_event_id">;
 const data = edition as unknown as {
   publication: {date: string; generation: string; version: number; event: string};
   districts: District[]; boards: Record<string, Board>;

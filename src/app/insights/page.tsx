@@ -1,3 +1,4 @@
+import { share } from "../../lib/koaptix/share/cards";
 import type { Metadata } from "next";
 import { getInsights } from "../../lib/koaptix/insights";
 import { ArticleCard } from "../../components/insights/EditionCards";
@@ -6,7 +7,7 @@ import { InsightEvents } from "../../components/insights/InsightEvents";
 export const metadata: Metadata = {
   title:"코앱틱스의 생각 | KOAPTIX",description:"공개 실거래·단지 순위·지역 지도에서 읽은 데이터 이야기. 관측자 Y가 분석 기준일과 근거를 함께 소개합니다.",
   alternates:{canonical:"/insights",types:{"application/rss+xml":"/insights/feed.xml"}},
-  openGraph:{title:"코앱틱스의 생각",description:"관측자 Y가 읽어주는 KOAPTIX의 공개 데이터",type:"website",url:"/insights",locale:"ko_KR",siteName:"KOAPTIX"}
+  ...share("insights","/insights"),
 };
 export default function Index() {
   const articles=getInsights();

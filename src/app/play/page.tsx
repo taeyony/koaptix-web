@@ -1,3 +1,4 @@
+import { share } from "../../lib/koaptix/share/cards";
 import { regionChoices } from "../../lib/koaptix/regionChoices";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -14,14 +15,7 @@ import styles from "./play.module.css";
 
 export const dynamic = "force-dynamic";
 
-const title = "우리 아파트, 전국에서 몇 등일까? | KOAPTIX";
-const description = "집값은 알아도, 우리 단지 순위는 모르잖아. 공개된 아파트 추정 시가총액 랭킹에서 우리 아파트를 찾아보세요.";
-export const metadata: Metadata = {
-  title,
-  description,
-  alternates: { canonical: "/play" },
-  openGraph: { title, description, url: "/play", type: "website" },
-};
+export const metadata: Metadata = { ...share("play","/play"), alternates:{canonical:"/play"} };
 
 // Search guides, not popularity metrics or ranking data. These terms were
 // checked against the existing published autocomplete on 2026-10-16.

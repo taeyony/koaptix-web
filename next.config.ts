@@ -14,7 +14,7 @@ const nextConfig: NextConfig = {
       headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
     }];
   },
-  outputFileTracingIncludes: { "/complex/**": ["./src/lib/koaptix/data/weekly-sales/records/*.bin"], "/api/complex-sale": ["./src/lib/koaptix/data/weekly-sales/records/*.bin"] },
+  outputFileTracingIncludes: { "/*": ["./src/lib/koaptix/share/public-boards.gz"], "/share-card": ["./src/lib/koaptix/share/koaptix-bold.gz","./src/lib/koaptix/share/default.jpg"], "/complex/**": ["./src/lib/koaptix/data/weekly-sales/records/*.bin"], "/api/complex-sale": ["./src/lib/koaptix/data/weekly-sales/records/*.bin"] },
   typescript: {
     tsconfigPath: isProd ? "tsconfig.build.json" : "tsconfig.json",
   },

@@ -1,3 +1,4 @@
+import { share } from "../../lib/koaptix/share/cards";
 import { currentTop100 } from "../../lib/koaptix/top100.server";
 import { RankMode, TopTable } from "../../components/study/Top100";
 import { HomeV2Search } from "../../components/home/v2/HomeV2Search";
@@ -71,9 +72,18 @@ export async function generateMetadata({ searchParams }: { searchParams?: Promis
   const canonical = scope.requestedUniverseCode === DEFAULT_UNIVERSE_CODE ? "/ranking" : publishedDirectoryHref({universe: scope.requestedUniverseCode});
   const title = `${label} 아파트 시가총액 순위 | KOAPTIX`;
   const description = `${label}에서 공개된 아파트의 단지 전체 추정 시가총액과 순위를 살펴보세요. 기준일과 포함 범위를 함께 안내합니다. 집 한 채의 가격이나 투자 추천이 아닙니다.`;
-  return { metadataBase: new URL(PUBLIC_SITE_ORIGIN), title, description,
-    alternates: { canonical }, openGraph: { title, description, url: canonical },
-    robots: { index: !scope.universeUnavailable && !filtered, follow: true } };
+  const intent=(k:string)=>pickSingleParam(params?.[k])?.trim();
+  const study=scope.requestedUniverseCode===DEFAULT_UNIVERSE_CODE && intent("rankMode")!=="official" &&
+    intent("view")!=="watchlist" && !["q","district","complexId","compare","compareWith","comparisonDate","comparisonEvent","movement","sort","tier","asOf"].some(k=>intent(k));
+  const view=scope.universeUnavailable?"default":study?"top":intent("complexId")?"complex":"region";
+  const url=study?"/ranking":view==="complex"?"/complex/"+encodeURIComponent(intent("complexId")!):
+    scope.requestedUniverseCode===DEFAULT_UNIVERSE_CODE?"/ranking?view=published&rankMode=official":canonical;
+  const regional=scope.requestedUniverseCode!==DEFAULT_UNIVERSE_CODE;
+  const suffix=regional?"?universe="+encodeURIComponent(scope.requestedUniverseCode):"";
+  const key=view==="complex"?intent("complexId")+(regional?"@"+scope.requestedUniverseCode:""):scope.requestedUniverseCode;
+  const image=share(intent("asOf")?"default":view,view==="complex"?url+suffix:url,key);
+  return {metadataBase:new URL(PUBLIC_SITE_ORIGIN),title,description,...image,alternates:{canonical},
+    robots:{index:!scope.universeUnavailable && !filtered,follow:true}};
 }
 
 async function PublicRankingPreview({ universeCode }: { universeCode: string }) {

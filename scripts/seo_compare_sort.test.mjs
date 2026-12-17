@@ -1,3 +1,4 @@
+import {shared} from "./share-test-loader.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -80,12 +81,15 @@ test("regional metadata keeps its scope and never labels a regional rank as nati
   const regional = { ...fixture, universe_code: "SGG_11710" };
   const pageData = publicPages(async () => [regional]);
   assert.equal(pageData.publicRegionLabel("SGG_29155"), "광주광역시 남구");
-  const metadata = load("src/lib/koaptix/metadata.ts", { "../formatters":formatters, "./complexShare": share, "./publicPageData": { getPublicPageComplex: async () => regional, PUBLIC_SITE_ORIGIN: "https://www.koaptix.com", publicRegionLabel: pageData.publicRegionLabel } });
+  const metadata = load("src/lib/koaptix/metadata.ts", { "./share/cards":shared, "./complexShare": share, "./publicPageData": {PUBLIC_SITE_ORIGIN:"https://www.koaptix.com"} });
   const result = await metadata.buildComplexMetadata("5037", "SGG_11710");
-  assert.match(result.description, /서울 송파구 공개 랭킹 2위/);
+  const regionalRow=shared.card("region","SGG_11710").rows.find(row=>row.name==="잠실엘스");
+  assert.ok(result.description.includes("송파구 공개 랭킹 "+regionalRow.label));
   assert.doesNotMatch(result.description, /전국 공개 랭킹/);
   assert.equal(result.alternates.canonical, "/complex/5037?universe=SGG_11710");
-  assert.equal(result.openGraph.images[0].url, "/opengraph-image.jpg");
-  assert.match(result.openGraph.images[0].alt, /서울 송파구 공개 랭킹/);
+  const url=new URL(result.openGraph.images[0].url,"https://www.koaptix.com");
+  assert.equal(url.searchParams.get("id"),"5037@SGG_11710");
+  assert.equal(url.searchParams.get("v"),shared.edition);
+  assert.match(result.openGraph.images[0].alt, /송파구 공개 랭킹/);
   assert.doesNotMatch(result.openGraph.images[0].alt, /전국/);
 });

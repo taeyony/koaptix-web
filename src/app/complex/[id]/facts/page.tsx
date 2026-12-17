@@ -1,3 +1,4 @@
+import { share } from "../../../../lib/koaptix/share/cards";
 import { currentSurvey } from "../../../../lib/koaptix/regionalSurvey.server";
 import { currentTop100 } from "../../../../lib/koaptix/top100.server";
 import { getHomeRankDate } from "../../../../lib/koaptix/queries";
@@ -46,16 +47,9 @@ type Props = {
 
 export async function generateMetadata({params, searchParams}: Props): Promise<Metadata> {
   const {id} = await params;
-  const [facts, result] = await Promise.all([readFacts(id, (await searchParams).salesEdition === "archive"),getPublicPageComplexResult(id,"KOREA_ALL")]);
-  if (!facts && !result.row) {
-    const review = await activeReview(id);
-    if (review) return {title:review+" · 임대 세대 확인 중 | KOAPTIX"};
-    notFound();
-  }
-  const title = `${result.row?.apt_name_ko ?? facts?.name} 매매 실거래 · ${result.row?.sigungu_name ?? facts?.location} | KOAPTIX`;
-  const description = `${result.row ? `${detailRankLabel(result.row)} ${result.row.rank_all}위 · ${formatKrwCompact(result.row.market_cap_krw)} · ${result.row.snapshot_date}` : facts?.location} · 공개 신고자료에서 확인한 매매 ${numbers.format(facts?.sales.length ?? 0)}건의 계약일, 전용면적, 층, 거래금액을 확인하세요.`;
-  const url = `/complex/${id}/facts`;
-  return {title, description, alternates: {canonical: url}, openGraph: {title, description, url, siteName: "KOAPTIX", locale: "ko_KR", type: "website"}};
+  const archived=(await searchParams).salesEdition==="archive";
+  const url="/complex/"+encodeURIComponent(id)+"/facts";
+  return {...share(archived?"default":"facts",url,id),alternates:{canonical:url}};
 }
 
 export default async function ComplexFactsPage({params, searchParams}: Props) {

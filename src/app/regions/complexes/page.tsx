@@ -1,7 +1,8 @@
+import { share } from "../../../lib/koaptix/share/cards";
+import { districtFor } from "../../../lib/koaptix/dong.server";
 import { findEstimate } from "../../../lib/koaptix/estimatedPublication.server";
 import { getCurrentDirectory } from "../../../lib/koaptix/currentDirectory.server";
 import { regionChoices } from "../../../lib/koaptix/regionChoices";
-import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatKrwCompact } from "../../../lib/formatters";
@@ -11,7 +12,16 @@ import { browseRegionComplexes } from "../../../lib/koaptix/regionComplexBrowse.
 import { complexDirectoryHref, directoryDateLabel, INTEGRATED_DIRECTORY_SCOPE, type DirectoryFilters } from "../../../lib/koaptix/regionComplexDirectory";
 import { DEFAULT_UNIVERSE_CODE, getSearchUniverseRegistry } from "../../../lib/koaptix/universes";
 
-export const metadata: Metadata = {title:"전체 단지 | KOAPTIX", robots:{index:false, follow:true}};
+export async function generateMetadata({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}) {
+  const q=await searchParams;
+  const read=(k:string)=>typeof q[k]==="string" ? q[k].trim() : "";
+  const id=read("universe")||DEFAULT_UNIVERSE_CODE;
+  const district=read("district");
+  const code=district?districtFor(district,id)?.[0]:undefined;
+  const url="/regions/complexes?"+new URLSearchParams({universe:id,...(district?{district}:{})});
+  const tags=share(read("asOf")||read("q")||(district&&!code)?"default":"region",url,code?"SGG_"+code:id);
+  return {...tags,robots:{index:false,follow:true}};
+}
 type Params = Record<string,string | string[] | undefined>;
 const macros = getSearchUniverseRegistry().filter(option => option.scope === "MACRO");
 const field = "mt-1 block min-h-11 w-full min-w-0 rounded-lg border border-[var(--ko-border)] bg-surface px-3 text-ink";
