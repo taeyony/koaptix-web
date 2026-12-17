@@ -727,17 +727,11 @@ async function fetchDiscoveryCandidateIds(
     ]);
 
     if (complexResult.error) {
-      console.info("[API /api/search] discovery complex-name probe skipped", {
-        queryLength: q.length,
-        message: complexResult.error.message,
-      });
+      console.info("[API /api/search] discovery complex-name probe skipped");
     }
 
     if (aliasResult.error) {
-      console.info("[API /api/search] discovery alias-name probe skipped", {
-        queryLength: q.length,
-        message: aliasResult.error.message,
-      });
+      console.info("[API /api/search] discovery alias-name probe skipped");
     }
 
     for (const id of complexIdSetFromRows(complexResult.data)) {
@@ -759,10 +753,7 @@ async function fetchDiscoveryCandidateIds(
       .limit(regionSourceLimit);
 
     if (regionResult.error) {
-      console.info("[API /api/search] discovery region probe skipped", {
-        queryLength: q.length,
-        message: regionResult.error.message,
-      });
+      console.info("[API /api/search] discovery region probe skipped");
       continue;
     }
 
@@ -864,10 +855,7 @@ async function fetchDiscoveryEvidenceSet(
     .limit(complexIds.length * 4);
 
   if (error) {
-    console.info("[API /api/search] discovery evidence skipped", {
-      tableName,
-      message: error.message,
-    });
+    console.info("[API /api/search] discovery evidence skipped");
     return new Set<string>();
   }
 
@@ -996,15 +984,11 @@ async function loadGenericDiscoverySeeds(
   if (regionMapResult.error) throw regionMapResult.error;
 
   if (aliasResult.error) {
-    console.info("[API /api/search] discovery generic alias evidence skipped", {
-      message: aliasResult.error.message,
-    });
+    console.info("[API /api/search] discovery generic alias evidence skipped");
   }
 
   if (externalIdResult.error) {
-    console.info("[API /api/search] discovery generic external-id evidence skipped", {
-      message: externalIdResult.error.message,
-    });
+    console.info("[API /api/search] discovery generic external-id evidence skipped");
   }
 
   const complexById = keyRowsByComplexId(
@@ -1025,17 +1009,12 @@ async function loadGenericDiscoverySeeds(
     missingRegionIds,
   );
   if (fallbackHydration.failure) {
-    console.info("[API /api/search] discovery region fallback skipped", {
-      failure: fallbackHydration.failure,
-      candidateCount: missingRegionIds.length,
-    });
+    console.info("[API /api/search] discovery region fallback skipped");
   } else if (
     missingRegionIds.length > 0 &&
     fallbackHydration.evidence.length === 0
   ) {
-    console.info("[API /api/search] discovery region fallback unresolved", {
-      candidateCount: missingRegionIds.length,
-    });
+    console.info("[API /api/search] discovery region fallback unresolved");
   }
   const resolvedRegionById = mergeDiscoveryRegionEvidence(
     candidateIds,
@@ -1092,11 +1071,7 @@ async function loadGenericDiscoverySeeds(
 
       if (!assessment.passes || !complex || !regionMap) {
         if (regionEvidence?.source === "APT_COMPLEX_REGION_FALLBACK") {
-          console.info("[API /api/search] discovery fallback assessment excluded", {
-            score: assessment.score,
-            hasLatestBoard: flags.hasLatestBoard,
-            hasDetail: flags.hasDetail,
-          });
+          console.info("[API /api/search] discovery fallback assessment excluded");
         }
         return null;
       }
@@ -1274,15 +1249,11 @@ async function loadDiscoveryCandidates(
     );
 
     if (aliasResult.error) {
-      console.info("[API /api/search] discovery alias evidence skipped", {
-        message: aliasResult.error.message,
-      });
+      console.info("[API /api/search] discovery alias evidence skipped");
     }
 
     if (externalIdResult.error) {
-      console.info("[API /api/search] discovery external-id evidence skipped", {
-        message: externalIdResult.error.message,
-      });
+      console.info("[API /api/search] discovery external-id evidence skipped");
     }
 
     return dedupeDiscoveryByComplexId(
@@ -1316,11 +1287,7 @@ async function loadDiscoveryCandidates(
           )
         ) {
           if (regionEvidence?.source === "APT_COMPLEX_REGION_FALLBACK") {
-            console.info("[API /api/search] discovery fallback partition excluded", {
-              hasRank,
-              hasLatestBoard,
-              hasDetail,
-            });
+            console.info("[API /api/search] discovery fallback partition excluded");
           }
           return null;
         }
@@ -1376,12 +1343,8 @@ async function loadDiscoveryCandidates(
       alreadyRankedIds,
     )
       .slice(0, SEARCH_DISCOVERY_CANDIDATE_LIMIT);
-  } catch (error) {
-    console.info("[API /api/search] discovery candidates skipped", {
-      universeCode,
-      queryLength: q.length,
-      message: getErrorMessage(error),
-    });
+  } catch {
+    console.info("[API /api/search] discovery candidates skipped");
 
     throw new Error("DISCOVERY_LOOKUP_FAILED");
   }
@@ -1536,21 +1499,6 @@ function selectMatchingPublicationItems(
 function isPublishedRankingVisibleTop1000(item: RankingItem): boolean {
   const rank = toNullableNumber(item.rank_all ?? item.rank);
   return rank !== null && rank >= 1 && rank <= 1000;
-}
-
-function getErrorMessage(error: unknown) {
-  if (error instanceof Error) return error.message;
-
-  if (
-    error &&
-    typeof error === "object" &&
-    "message" in error &&
-    typeof (error as { message?: unknown }).message === "string"
-  ) {
-    return (error as { message: string }).message;
-  }
-
-  return "Unknown search error";
 }
 
 function normalizeSearchToken(value: unknown) {
@@ -2141,12 +2089,8 @@ async function loadRegionAuxiliaryItems(
         }
 
         return matchedItems;
-      } catch (error) {
-        console.info("[API /api/search] regional auxiliary skipped", {
-          candidateCode,
-          queryLength: q.length,
-          message: getErrorMessage(error),
-        });
+      } catch {
+        console.info("[API /api/search] regional auxiliary skipped");
 
         return [] as RankingItem[];
       }
@@ -2298,12 +2242,8 @@ async function loadRegionalNameCompanionItems(
           universeIndex,
           namedRows.filter(row => row.universe_code === resolution.renderedUniverseCode),
         );
-      } catch (error) {
-        console.info("[API /api/search] regional name companion skipped", {
-          candidateCode,
-          queryLength: q.length,
-          message: getErrorMessage(error),
-        });
+      } catch {
+        console.info("[API /api/search] regional name companion skipped");
 
         return [] as ScoredRegionalNameCompanionItem[];
       }
@@ -2396,12 +2336,8 @@ async function loadGlobalAuxiliaryItems(
       0,
       globalLimit,
     );
-  } catch (error) {
-    console.info("[API /api/search] global auxiliary skipped", {
-      requestedUniverseCode,
-      q,
-      message: getErrorMessage(error),
-    });
+  } catch {
+    console.info("[API /api/search] global auxiliary skipped");
 
     return [];
   }
@@ -2699,12 +2635,8 @@ async function readLive(request: NextRequest) {
           requestedUniverseCode,
           namedMatches.filter(row => row.universe_code === requestedUniverseCode),
         );
-      } catch (fallbackError) {
-        console.info("[API /api/search] rank-visible fallback skipped", {
-          universeCode: requestedUniverseCode,
-          queryLength: q.length,
-          message: getErrorMessage(fallbackError),
-        });
+      } catch {
+        console.info("[API /api/search] rank-visible fallback skipped");
       }
     }
 
@@ -2826,21 +2758,12 @@ async function readLive(request: NextRequest) {
         }
 
         if (scopedRankAuthorityFailure) {
-          console.info("[API /api/search] scoped KOREA authority skipped", {
-            universeCode: requestedUniverseCode,
-            candidateCount: seedPlan.stats.sharedUniqueCandidateCount,
-            lookupCount: seedPlan.stats.authorityLookupIdCount,
-            failure: scopedRankAuthorityFailure,
-          });
+          console.info("[API /api/search] scoped KOREA authority skipped");
         }
       } catch {
         scopedRankAuthorityFailure =
           "KOREA_RANK_AUTHORITY_LOOKUP_FAILED";
-        console.info("[API /api/search] scoped KOREA authority skipped", {
-          universeCode: requestedUniverseCode,
-          candidateCount: rankedCandidateItems.length,
-          failure: scopedRankAuthorityFailure,
-        });
+        console.info("[API /api/search] scoped KOREA authority skipped");
       }
     }
 
@@ -2881,27 +2804,15 @@ async function readLive(request: NextRequest) {
         );
 
         if (scopedRankedResult.failure) {
-          console.info("[API /api/search] scoped ranked restoration skipped", {
-            universeCode: requestedUniverseCode,
-            candidateCount: rankedCandidateItems.length,
-            failure: scopedRankedResult.failure,
-          });
+          console.info("[API /api/search] scoped ranked restoration skipped");
         } else if (
           scopedRankedResult.stats.mapCanonicalDisagreementCount > 0
         ) {
-          console.info("[API /api/search] scoped ranked map authority retained", {
-            universeCode: requestedUniverseCode,
-            disagreementCount:
-              scopedRankedResult.stats.mapCanonicalDisagreementCount,
-          });
+          console.info("[API /api/search] scoped ranked map authority retained");
         }
       } catch {
         localItems = [];
-        console.info("[API /api/search] scoped ranked restoration skipped", {
-          universeCode: requestedUniverseCode,
-          candidateCount: rankedCandidateItems.length,
-          failure: "REGION_EVIDENCE_LOOKUP_FAILED",
-        });
+        console.info("[API /api/search] scoped ranked restoration skipped");
       }
     }
     const globalItems =
@@ -2987,14 +2898,8 @@ async function readLive(request: NextRequest) {
         },
       },
     );
-  } catch (error) {
-    const message = getErrorMessage(error);
-
-    console.error("[API /api/search] failed:", {
-      universeCode: requestedUniverseCode,
-      q,
-      message,
-    });
+  } catch {
+    console.error("[API /api/search] failed:");
     if (locationOnly.length || directory?.hits.length) {
       const discoveryPrice = await currentDiscoveryPrice(locationOnly);
       return NextResponse.json({
