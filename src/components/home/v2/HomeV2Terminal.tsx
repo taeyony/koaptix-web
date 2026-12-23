@@ -1,3 +1,4 @@
+import { PublishedBlock } from "../PublicationAutoRefresh";
 import { Suspense } from "react";
 import RankingDataDates from "../RankingDataDates";
 import Link from "next/link";
@@ -44,7 +45,9 @@ export function HomeV2Terminal({
           <p className="v3-hero-copy">한 채의 매매 기록을 찾아보세요. 단지 전체 가치는 실거래가와 세대수로 추정해요.</p>
           <HomeV2Search key={universeCode} universeCode={universeCode} presentation="landing" />
         </div>
-        {showIndex && <Weekly data={current ? series : null} />}
+        {showIndex && <PublishedBlock edition={[series.version, series.generation, series.event].join(":")} fallback={<Weekly data={null} />}>
+          <Weekly data={current ? series : null} />
+        </PublishedBlock>}
           <Link href="/play#play-top-title" prefetch={false} data-testid="home-play-entry" className="v3-hero-play">
             전국 TOP 5 둘러보기 <span aria-hidden="true">↗</span>
           </Link>

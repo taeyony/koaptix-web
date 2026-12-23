@@ -1,9 +1,12 @@
+"use client";
+import { useRankingClock } from "../../hooks/useRankingClock";
 import { currentRankingWeek } from "../../lib/koaptix/weeklyFreshness";
 import { formatPercent } from "../../lib/formatters";
 import type { WeeklyReferenceChange as Comparison } from "../../lib/koaptix/weeklyReferenceChange";
 
 export function WeeklyReferenceChange({ week }: { week: Comparison }) {
-  if (!currentRankingWeek(week.date)) return null;
+  const rankingClock = useRankingClock();
+  if (!currentRankingWeek(week.date, rankingClock)) return null;
   const rate = (week.value - week.previousValue) / week.previousValue * 100;
   return <span data-testid="weekly-reference-change" className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-caption text-muted">
     <span>7일 추정 시총 변동</span>

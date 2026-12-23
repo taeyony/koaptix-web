@@ -1,3 +1,4 @@
+import { PublicReadUnavailable, unavailable } from "./publicReadError";
 import { pickDetailPublication } from "./currentness";
 import { verifiedPropertyProfile, withVerifiedPropertyProfile } from "./verifiedPropertyProfile";
 /**
@@ -595,6 +596,7 @@ export async function getLatestRankBoard(
   const retryLimits = options?.allowReducedLimitFallback === false
     ? [requestedLimit]
     : buildRankBoardRetryLimits(requestedLimit, safeUniverseCode);
+  let unavailableSource = false;
   const completeWindow = !selection && options?.allowReducedLimitFallback === false;
 
   const defaultAttemptTimeoutMs =
@@ -624,6 +626,7 @@ export async function getLatestRankBoard(
         query.gte("rank_all", 1).lte("rank_all", requestedLimit);
       }
       const result = await withLocalQueryTimeout<{
+        status?: number;
         count?: number | null;
         data: any[] | null;
         error: { code?: string | null; message?: string | null } | null;
@@ -633,6 +636,7 @@ export async function getLatestRankBoard(
         "LATEST_BOARD_LOCAL_TIMEOUT",
       );
 
+      unavailableSource = unavailable(result.status);
       if (result.error) {
         lastError = result.error;
         continue;
@@ -670,6 +674,7 @@ export async function getLatestRankBoard(
           .join(" "),
       })) as DbLatestRankBoardWeeklyRow[];
     } catch (error) {
+      unavailableSource = error instanceof Error && error.message === "LATEST_BOARD_LOCAL_TIMEOUT";
       lastError = {
         code: "LOCAL_TIMEOUT",
         message:
@@ -678,6 +683,7 @@ export async function getLatestRankBoard(
     }
   }
 
+  if (unavailableSource) throw new PublicReadUnavailable("Published ranking temporarily unavailable");
   throw new Error(
     `Failed to fetch ${PUBLISHED_UNIVERSE_SERVICE_VIEW}: ${lastError?.message ?? "unknown error"}`,
   );
@@ -1144,13 +1150,14 @@ export async function getComplexHistoryPublicAnchors(complexIds: string[]) {
   if (ids.length === 0 || ids.length > 10 || ids.some((id) => !/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id)))) {
     throw new Error("Reference history requires 1 to 10 valid complex IDs");
   }
-  const { data, error } = await supabase
+  const { data, error, status } = await supabase
     .from(PUBLISHED_UNIVERSE_SERVICE_VIEW)
     .select("complex_id, snapshot_date, market_cap_krw, generation_id, publication_version, publication_event_id, published_at, surface_code, universe_code, price_labels, valuation_source")
     .eq("surface_code", "UNIVERSE_SERVICE")
     .eq("universe_code", "KOREA_ALL")
     .in("complex_id", ids)
     .limit(11);
+  if (error && unavailable(status)) throw new PublicReadUnavailable("Chart reference temporarily unavailable");
   if (error) throw new Error("Could not verify the current public chart reference");
   const anchors: Record<string, import("./retainedChartPublication.server").PublicChartAnchor> = {};
   for (const row of data ?? []) {

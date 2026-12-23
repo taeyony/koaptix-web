@@ -1,10 +1,28 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { checkSiteRelease, installedRelease, isPublicationPaused } from "../../lib/koaptix/siteRelease";
 
 const PublicationKey = createContext("");
+// Never use a newer selection to label data embedded in an older build.
+// A validated payload can arrive before the currentness check. Remember its
+// identity separately so observing it cannot trigger another data request.
+const InlineEdition = createContext("");
+const ObserveEdition = createContext<(key: string) => void>(() => {});
+export function useObserveEdition() { return useContext(ObserveEdition); }
+export function PublishedBlock({ edition, children, fallback }: {
+  edition: string; children: ReactNode; fallback?: ReactNode;
+}) {
+  const checked = usePublicationRefreshKey();
+  const observed = useContext(InlineEdition);
+  const changed = [checked, observed].some(key => key && !key.startsWith(edition + ":"));
+  if (!changed) return children;
+  return fallback ?? <p className="py-4 text-control" role="status">
+    새 순위가 공표됐어요. 이 목록은 업데이트 중입니다.{" "}
+    <a className="underline" href="/ranking?view=published&rankMode=official">최신 공식 순위 보기</a>
+  </p>;
+}
 const InitialReadPending = createContext(false);
 
 // Give the first edition check a short head start. A slow check must not block the page.
@@ -61,6 +79,11 @@ export function PublicationAutoRefresh({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const isMethodologyPage = pathname === "/methodology";
   const [publicationKey, setPublicationKey] = useState("");
+  const [inlineEdition, setInlineEdition] = useState("");
+  const observe = useCallback((key: string) => {
+    if (!/^\d+:[^:]+:[^:]+:./.test(key)) return;
+    setInlineEdition(last => !last || Number(key.split(":")[0]) >= Number(last.split(":")[0]) ? key : last);
+  }, []);
   const [waiting, setWaiting] = useState(true);
   const selected = useRef<PublicationStamp | null>(null);
   const serverRefreshed = useRef("");
@@ -137,7 +160,9 @@ export function PublicationAutoRefresh({ children }: { children: ReactNode }) {
 
   return <PublicationKey.Provider value={publicationKey}>
     <InitialReadPending.Provider value={!isMethodologyPage && waiting && !publicationKey}>
-      {children}
+      <ObserveEdition.Provider value={observe}>
+        <InlineEdition.Provider value={inlineEdition}>{children}</InlineEdition.Provider>
+      </ObserveEdition.Provider>
     </InitialReadPending.Provider>
   </PublicationKey.Provider>;
 }

@@ -1,4 +1,6 @@
 "use client";
+import { districtCentre } from "../../lib/koaptix/mapCentres";
+import { useRankingClock } from "../../hooks/useRankingClock";
 import { currentRankingWeek } from "../../lib/koaptix/weeklyFreshness";
 import { type MapPeak } from "../../lib/koaptix/priceProvenance";
 import { MapPeakPrice } from "./PriceOrigin";
@@ -6,7 +8,7 @@ import { useReleaseState } from "../../hooks/useReleaseState";
 
 import { ComplexFactsLink } from "./ComplexFactsLink";
 import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useInitialReadPending, usePublicationRefreshKey } from "./PublicationAutoRefresh";
+import { useObserveEdition, useInitialReadPending, usePublicationRefreshKey } from "./PublicationAutoRefresh";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { detailMapPath, getMapGeocodeQueries, groupMapProvinces, mapChangeLabel, mapDirectory, spreadMapLabels, summarizePublishedMap, type MapDirectory, type MapSampleComplex } from "../../lib/koaptix/mapPresentation";
@@ -167,15 +169,15 @@ function getFixedDistrictCoords(
   districtName: string,
 ): Coord | null {
   if (universeCode === "SEOUL_ALL") {
-    return SEOUL_DISTRICT_COORDS[districtName.replace(/^서울\s+/, "")] ?? null;
+    return SEOUL_DISTRICT_COORDS[districtName.replace(/^서울\s+/, "")] ?? districtCentre(universeCode, districtName);
   }
 
   if (universeCode === DEFAULT_UNIVERSE_CODE && /^서울\s+/.test(districtName)) {
     const normalizedName = districtName.replace(/^서울\s+/, "").trim();
-    return SEOUL_DISTRICT_COORDS[normalizedName] ?? null;
+    return SEOUL_DISTRICT_COORDS[normalizedName] ?? districtCentre(universeCode, districtName);
   }
 
-  return null;
+  return districtCentre(universeCode, districtName);
 }
 
 const TOP_N_OPTIONS: TopNOption[] = [
@@ -619,7 +621,9 @@ function buildUnavailableMapDeliveryState(
  * Home tactical radar.
  */
 export function NeonMap({ items, toolbar, onDirectory }: { items: RankingItem[]; toolbar?: ReactNode; onDirectory?: (directory: MapDirectory) => void }) {
+  const observe = useObserveEdition();
   const publicationKey = usePublicationRefreshKey();
+  const rankingClock = useRankingClock();
   const pendingEdition = useInitialReadPending();
   const searchParams = useSearchParams();
   const currentDistrict = searchParams?.get("district");
@@ -978,6 +982,7 @@ export function NeonMap({ items, toolbar, onDirectory }: { items: RankingItem[];
 
         if (cancelled) return;
         if (result.summary.universeCode !== effectiveUniverseCode) throw Error("Unexpected map scope");
+        observe(result.responseEdition);
         onDirectory?.(mapDirectory(result.items, result.summary, result.responseEdition));
         setMapItems(result.items);
         setMapDelivery(result.delivery);
@@ -1024,6 +1029,7 @@ export function NeonMap({ items, toolbar, onDirectory }: { items: RankingItem[];
     universeBoundaryUnavailable,
     publicationKey,
     pendingEdition,
+    observe,
     onDirectory,
   ]);
 
@@ -1039,7 +1045,7 @@ export function NeonMap({ items, toolbar, onDirectory }: { items: RankingItem[];
     const kakao = (window as any).kakao;
     if (!kakao?.maps?.services) return;
 
-    const geocoder = new kakao.maps.services.Geocoder();
+
     let cancelled = false;
 
     // 🚨 지차장 지시 C: geocoder 필터 시 고유 coordKey 사용
@@ -1056,6 +1062,7 @@ export function NeonMap({ items, toolbar, onDirectory }: { items: RankingItem[];
       });
 
     if (unresolved.length === 0) return;
+    const geocoder = new kakao.maps.services.Geocoder();
 
     const geocodeOne = async (group: DistrictAggregate) => {
       const tryQueries = getMapGeocodeQueries(group);
@@ -2106,9 +2113,9 @@ export function NeonMap({ items, toolbar, onDirectory }: { items: RankingItem[];
         <p className="font-semibold">{displayMapDelivery.snapshotDate && displayMapDelivery.sourceRowsUsed != null ? `${displayMapDelivery.snapshotDate} · 지도 표본 ${displayMapDelivery.sourceRowsUsed}개 단지` : "지도 데이터를 불러오는 중"}<span className="hidden sm:inline"> · {nationalView ? "시도별 보기 · 원을 누르면 확대" : "화면 안 시군구별 보기"}</span></p>
         <details><summary className="cursor-pointer underline underline-offset-4">지도 읽는 법 · 위치 {baseMapData.length}/{mapItems.length}</summary>
         <p>{sampledAggregationLabel}의 합계예요. 지역 전체 시총이나 실제 자금 이동이 아닙니다.</p>
-        <p>원의 크기는 공개 단지의 시총 합계예요.{currentRankingWeek(displayMapDelivery.snapshotDate) && " 색은 검증된 7일 시총 변화를 나타내요."}</p>
+        <p>원의 크기는 공개 단지의 시총 합계예요.{currentRankingWeek(displayMapDelivery.snapshotDate, rankingClock) && " 색은 검증된 7일 시총 변화를 나타내요."}</p>
         <p><span style={{ color: "#6ee7b7" }}>▲ 증가</span>{" · "}<span style={{ color: "#fda4af" }}>▼ 감소</span>{" · "}회색: 변동 없음 또는 비교 자료 없음</p>
-          <p className="mt-2">{currentRankingWeek(displayMapDelivery.snapshotDate) && "같은 단지의 7일 전 값이 있는 경우만 비교해요. "} 원의 위치는 지역 대표 위치이며, 단지의 정확한 주소가 아닙니다. 가까운 지역의 원은 겹칠 수 있어요. 지도를 확대해 보세요.</p>
+          <p className="mt-2">{currentRankingWeek(displayMapDelivery.snapshotDate, rankingClock) && "같은 단지의 7일 전 값이 있는 경우만 비교해요. "} 원의 위치는 지역 대표 위치이며, 단지의 정확한 주소가 아닙니다. 가까운 지역의 원은 겹칠 수 있어요. 지도를 확대해 보세요.</p>
           <p>크기는 읽기 쉽게 로그 비율로 조정했어요. 위치를 확인하지 못한 지역은 지도에 표시하지 않아요.</p>
           <p>전국 보기에서 겹치는 이름표는 대표 위치와 선으로 연결해 옆에 배치해요.</p>
         </details>
@@ -2144,7 +2151,7 @@ export function NeonMap({ items, toolbar, onDirectory }: { items: RankingItem[];
             <ZoomControl position="RIGHT" />
             {showBubbles &&
               renderOrderMapData.map((data) => {
-                const change = currentRankingWeek(displayMapDelivery.snapshotDate) ? data.marketCapChangePct7d : null;
+                const change = currentRankingWeek(displayMapDelivery.snapshotDate, rankingClock) ? data.marketCapChangePct7d : null;
                 const known = typeof change === "number" && Number.isFinite(change);
                 const isSelected = data.name === currentDistrict;
                 const isActionable = Boolean(data.primaryComplexId && data.primaryRank);
@@ -2152,7 +2159,7 @@ export function NeonMap({ items, toolbar, onDirectory }: { items: RankingItem[];
                 const ring = isSelected ? "#67e8f9" : tone;
                 const comparisonLabel = mapChangeLabel(change);
                 const titleParts = [data.name, "공개 시총 " + formatMarketCapKrw(data.totalMarketCap) + " · " + data.count + "개 단지", comparisonLabel,
-                  "비교 가능 " + (data.comparableComplexCount ?? 0) + "/" + data.count + "개", currentRankingWeek(displayMapDelivery.snapshotDate) && data.comparisonDate ? data.comparisonDate + " 대비" : "기준일 "+(displayMapDelivery.snapshotDate ?? "확인 중"),
+                  "비교 가능 " + (data.comparableComplexCount ?? 0) + "/" + data.count + "개", currentRankingWeek(displayMapDelivery.snapshotDate, rankingClock) && data.comparisonDate ? data.comparisonDate + " 대비" : "기준일 "+(displayMapDelivery.snapshotDate ?? "확인 중"),
                   data.primaryComplexName ? "대표 단지 " + data.primaryComplexName : ""].filter(Boolean);
                 const offset = labelOffsets.get(data.name) ?? { x: 0, y: 0 };
 

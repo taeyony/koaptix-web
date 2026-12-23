@@ -1,3 +1,5 @@
+import { PublishedBlock } from "../../components/home/PublicationAutoRefresh";
+import { verifyEdition, editionKey, renderStarted } from "../../lib/koaptix/isrEdition.server";
 import { share } from "../../lib/koaptix/share/cards";
 import { regionChoices } from "../../lib/koaptix/regionChoices";
 import type { Metadata } from "next";
@@ -12,7 +14,11 @@ import { getRankingUniverseRegistry } from "../../lib/koaptix/universes";
 import { buildComparisonSharePath } from "../../lib/koaptix/complexShare";
 import styles from "./play.module.css";
 
-export const dynamic = "force-dynamic";
+export const dynamic = "force-static";
+export const revalidate = false;
+// ISR retains the complete page. Never reuse a previous publication's REST responses.
+export const fetchCache = "force-no-store";
+
 
 export const metadata: Metadata = { ...share("play","/play"), alternates:{canonical:"/play"} };
 
@@ -31,21 +37,16 @@ function location(row: DbLatestRankBoardWeeklyRow) {
 }
 
 async function PlayRankingPreview() {
-  let rows: DbLatestRankBoardWeeklyRow[] = [];
-  try {
-    // Reuse the published UNIVERSE_SERVICE contract, including its uniform
-    // publication/date guard. No historical, raw or mock fallback.
-    // Use the reader's existing bounded timeout option only for this preview.
-    rows = await getLatestRankBoard("KOREA_ALL", 5, undefined, { timeoutMs: 4000 });
-  } catch {
-    // Search stays available independently when the ranking seed is unavailable.
-  }
+  // A failed refresh must not persist a broken preview.
+  const rows: DbLatestRankBoardWeeklyRow[] = await getLatestRankBoard("KOREA_ALL", 5, undefined, { timeoutMs: 4000 });
   const top = rows.filter((row) =>
     /^\d+$/.test(String(row.complex_id ?? "")) &&
     Boolean(row.apt_name_ko?.trim()) &&
     Number.isInteger(row.rank_all) && Number(row.rank_all) >= 1 && Number(row.rank_all) <= 5 &&
     Number.isFinite(Number(row.market_cap_krw)) && Number(row.market_cap_krw) > 0,
   );
+  if (top.length !== 5) throw new Error("PUBLIC_PREVIEW_INCOMPLETE");
+  top.forEach(verifyEdition);
   const champion = top.find((row) => row.rank_all === 1);
   const remaining = top.filter((row) => row !== champion);
   const date = top[0]?.snapshot_date?.slice(0, 10) ?? null;
@@ -53,7 +54,7 @@ async function PlayRankingPreview() {
   const quickMatchup = champion && runnerUp && date ? buildComparisonSharePath([String(champion.complex_id), String(runnerUp.complex_id)], "KOREA_ALL", date) : null;
 
   return (
-    <div data-testid="play-top-preview" data-state={top.length ? "ready" : "unavailable"}>
+    <div data-ko-edition={editionKey} data-ko-built={renderStarted()} data-testid="play-top-preview" data-state={top.length ? "ready" : "unavailable"}>
       {date ? <p className={`${styles.scopeNote} ${styles.previewDate}`} data-testid="play-ranking-date">전국 공개 랭킹 상위 5개 단지 · <time dateTime={date}>{date}</time> 기준</p> : null}
       {top.length ? (
         <div className={styles.board}>
@@ -121,7 +122,7 @@ export default async function PlayPage() {
             </div>
             <Link className={styles.textLink} href="/ranking?universe=KOREA_ALL">전체 랭킹 보기 <span aria-hidden="true">↗</span></Link>
           </div>
-          {preview}
+          <PublishedBlock edition={editionKey.split(":").slice(1).join(":")}>{preview}</PublishedBlock>
           <p className={styles.scopeNote}>공개 대상 단지 안에서의 순위입니다. 전국 모든 아파트가 포함된 것은 아니며, 집 한 채의 가격이나 거주자의 자산 순위가 아닙니다.</p>
         </section>
 

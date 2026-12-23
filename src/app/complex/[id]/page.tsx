@@ -152,7 +152,7 @@ export default async function ComplexSharePage({
         {canExplainAbsence && <UnrankedReason id={resolvedParams.id} facts={facts} />}
         {!currentEstimate && code === "KOREA_ALL" && result.status === "not_found" && !savedRank && !facts?.valuation?.published && <HouseholdCorrectionNote id={resolvedParams.id} />}
         {(row || facts || estimate) && <TradeFrequencyCard id={resolvedParams.id} pointer={row} archived={previousFrequency(facts?.valuation?.groups, facts?.households, savedRank?.sourceCutoff)} />}
-        {!currentEstimate && (row || local) && <PeriodAreaChart key={"v2-"+resolvedParams.id} complexId={resolvedParams.id} />}
+        {!currentEstimate && (row || local) && <PeriodAreaChart key={"v2-"+resolvedParams.id} complexId={resolvedParams.id} eventId={row?.publication_event_id} />}
         {!currentEstimate && (row || local) && canRequestMonthlyReference(resolvedParams.id, code, !!row) &&
           <ScopedMonthlyReferenceChart key={resolvedParams.id} complexId={resolvedParams.id} />}
         {showSales && (row || local) ? <LatestVerifiedSale complexId={resolvedParams.id} asOf={weekly?.asOf} confirmedOnly={weekly?.confirmedOnly} sale={local?.latestSale ?? null} /> : null}

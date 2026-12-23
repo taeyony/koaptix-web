@@ -5,9 +5,11 @@ import { holdReasons, periodNames, type AreaPeriod, type AreaSeries } from "../.
 
 const tabs = [["weekly","주"],["monthly","월"],["yearly","년"]] as const;
 const won = (v:number) => v.toLocaleString("ko-KR")+"원";
-export function PeriodAreaChart({complexId}:{complexId:string}) {
+export function PeriodAreaChart({complexId, eventId}:{complexId:string; eventId?:unknown}) {
   const edition=usePublicationRefreshKey();
-  const pendingEdition = useInitialReadPending();
+  // A tab can learn the new publication before its server-rendered header refreshes.
+  // Keep the existing pending state until both parts reference the same event.
+  const pendingEdition = useInitialReadPending() || Boolean(typeof eventId === "string" && eventId && edition && edition.split(":")[2] !== eventId);
   const [period,setPeriod]=useState<AreaPeriod>("monthly");
   const key=[complexId,edition,period].join("/");
   const [state,setState]=useState<{key:string; data:AreaSeries|null; error:boolean}>();
@@ -26,7 +28,7 @@ export function PeriodAreaChart({complexId}:{complexId:string}) {
       <div role="group" aria-label="시총 차트 표시 단위" className="inline-flex rounded-xl border border-[var(--ko-border)] p-1">
       {tabs.map(([mode,label])=><button key={mode} type="button" aria-pressed={period===mode} onClick={()=>setPeriod(mode)}
         className={"min-h-10 min-w-11 rounded-lg px-3 font-semibold "+(period===mode?"bg-[var(--ko-accent-soft)] text-accent":"text-muted")}>{label}</button>)}</div></div>
-    {state?.key!==key ? <p role="status">기록을 확인하고 있어요.</p> : state.data ?
+    {pendingEdition || state?.key!==key ? <p role="status">기록을 확인하고 있어요.</p> : state.data ?
       <PeriodPlot key={key} series={state.data} period={period}/> :
       <p role="status">{state.error?"시가총액을 불러오지 못했어요.":"현재 공표판과 대조한 면적군별 기록이 없어요."}</p>}
   </section>;

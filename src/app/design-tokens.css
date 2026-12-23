@@ -1,9 +1,17 @@
+/* Variable face for common landing-page glyphs. Remaining text uses the original Unicode subsets. */
+@font-face {
+  font-family: "Koaptix UI";
+  font-weight: 45 930;
+  font-display: swap;
+  font-style: normal;
+  src: url("/fonts/koaptix/koaptix-ui-8fd49796f7b1.woff2") format("woff2");
+}
 /* Shared by the home, ranking board and their portal dialogs. */
 :root {
-  --ko-font-ui: "Pretendard Variable", -apple-system, BlinkMacSystemFont,
+  --ko-font-ui: "Koaptix UI", "Pretendard Variable", -apple-system, BlinkMacSystemFont,
     "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
   --ko-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
-    "Liberation Mono", "Pretendard Variable", monospace;
+    "Liberation Mono", "Koaptix UI", "Pretendard Variable", monospace;
   --ko-size-label: 0.8125rem;
   --ko-size-caption: 0.8125rem;
   --ko-size-control: 0.9375rem;

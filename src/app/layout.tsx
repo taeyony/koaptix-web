@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { enabled as measureVisits } from "../lib/visits/model";
+import { VisitCounter } from "../components/VisitCounter";
 import { HomeV2Navigation } from "../components/home/v2/HomeV2Navigation";
 import "../components/home/v3/home.css";
 import { Suspense, type ReactNode } from "react";
@@ -38,11 +40,14 @@ export default function RootLayout({
         <Suspense fallback={<nav aria-label="주요 메뉴"><Link prefetch={false} href="/">KOAPTIX 홈</Link> · <Link prefetch={false} href="/ranking">랭킹</Link></nav>}><HomeV2Navigation /></Suspense>
         <LimitedBetaNotice />
         <SiteUpdateNotice />
+        {measureVisits && <VisitCounter />}
         <PublicationAutoRefresh>{children}</PublicationAutoRefresh>
         <footer className="border-t border-[var(--ko-border)] bg-surface px-5 pb-20 pt-6 text-center">
           <nav aria-label="서비스 정보" className="mx-auto flex max-w-3xl flex-wrap items-center justify-center gap-x-5">
             {([["/about","운영자 소개"],["/contact","문의"],["/terms","이용약관"],["/privacy","개인정보 처리방침"]] as const).map(([href,name])=>
               <Link key={href} prefetch={false} href={href} className="inline-flex min-h-11 items-center text-sm font-semibold text-ink underline underline-offset-4">{name}</Link>)}
+            {measureVisits && <Link href="/privacy#visits" prefetch={false}
+              className="inline-flex min-h-11 items-center text-sm font-semibold text-ink underline underline-offset-4">방문 통계 설정</Link>}
           </nav>
           <p className="text-xs leading-6 text-muted">KOAPTIX · 신고 정정과 해제에 따라 자료가 달라질 수 있습니다.</p>
         </footer>

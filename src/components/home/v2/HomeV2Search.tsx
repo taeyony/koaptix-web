@@ -6,7 +6,7 @@ import Link from "next/link";
 import { isRegionalQuery, REGION_DIRECTORY, regionDirectoryHref } from "../../../lib/koaptix/jeonnamGwangju";
 import { complexDirectoryHref } from "../../../lib/koaptix/regionComplexDirectory";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { readPublicationStamp, usePublicationRefreshKey } from "../PublicationAutoRefresh";
+import { useObserveEdition, readPublicationStamp, usePublicationRefreshKey } from "../PublicationAutoRefresh";
 import { requirePublicationIdentity } from "../../../lib/koaptix/currentness";
 import { requireNonRegressingPublication } from "../../../lib/koaptix/publicBoardRefresh";
 import { useReleaseState } from "../../../hooks/useReleaseState";
@@ -103,6 +103,7 @@ export function HomeV2Search({
 }: HomeV2SearchProps) {
   const isLanding = presentation === "landing";
   const searchFacts = !onSelectRankedItem;
+  const observe = useObserveEdition();
   const publicationKey = usePublicationRefreshKey();
   const resultsId = `${inputId}-results`;
   const searchRef = useRef<HTMLDivElement>(null);
@@ -286,6 +287,7 @@ export function HomeV2Search({
           }
           const results = readBetaSearchResults(payload);
           if (isCurrent()) {
+            if (stamp) observe(stamp.key);
             const ready: SearchState = {
               status: "ready",
               payload: { ...payload, ...results, message: results.message ?? undefined },
@@ -337,7 +339,7 @@ export function HomeV2Search({
       controller.abort();
       factsController.abort();
     };
-  }, [requestQuery, searchUniverse, isLanding, composing, retry, rankedPublicationKey, searchFacts, salesOnly]);
+  }, [observe, requestQuery, searchUniverse, isLanding, composing, retry, rankedPublicationKey, searchFacts, salesOnly]);
 
   const {top, exactRanked, rankedItems, exactCandidates, remaining} = useMemo(() => {
     const data = state.payload;

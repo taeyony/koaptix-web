@@ -4,6 +4,7 @@ import { PriceOrigin } from "./PriceOrigin";
 import { useReleaseState } from "../../hooks/useReleaseState";
 import { formatMarketCapKrw } from "../../lib/formatters";
 import { SearchProgress } from "./SearchProgress";
+import { useRankingClock } from "../../hooks/useRankingClock";
 import { currentRankingWeek } from "../../lib/koaptix/weeklyFreshness";
 import { getWeeklyReferenceChange, weeklyReferenceSnapshotDate } from "../../lib/koaptix/weeklyReferenceChange";
 import { projectValuationTrend } from "../../lib/koaptix/valuationTrendPresentation";
@@ -228,6 +229,7 @@ function OpenComplexDetailSheet({
   onClose,
   onCompare,
 }: ComplexDetailSheetProps) {
+  const rankingClock = useRankingClock();
   // 🚨 순간이동을 위한 마운트 상태를 추가합니다!
   const [isMounted, setIsMounted] = useState(false);
   useEffect(() => { setIsMounted(true); }, []);
@@ -516,11 +518,11 @@ function OpenComplexDetailSheet({
   const tierBadges = item?.tierBadges?.slice(0, 2) ?? [];
   const displayRankDelta7d = item ? commonRankDelta(item) : null;
   const snapshotDate = item ? item.snapshotDate : detail?.publication.snapshot_date;
-  const exactWeek = Boolean(currentRankingWeek(snapshotDate) && snapshotDate && historySnapshotDate &&
+  const exactWeek = Boolean(currentRankingWeek(snapshotDate, rankingClock) && snapshotDate && historySnapshotDate &&
     Date.parse(snapshotDate) - Date.parse(historySnapshotDate) === 7 * 86_400_000);
   const displayMarketCapDelta7d = exactWeek && Number.isFinite(marketCapDelta7d) ? marketCapDelta7d ?? null : null;
   const displayMarketCapDeltaPct7d = exactWeek && Number.isFinite(marketCapDeltaPct7d) ? marketCapDeltaPct7d ?? null : null;
-  const fresh = currentRankingWeek(snapshotDate);
+  const fresh = currentRankingWeek(snapshotDate, rankingClock);
   const hasWeeklyCap = fresh && (displayMarketCapDelta7d !== null || displayMarketCapDeltaPct7d !== null);
   const unified = chartRange?.valuationHistory;
   const trendEdition = item && "generation_id" in item && "publication_version" in item ? item : detail?.publication;
@@ -719,7 +721,7 @@ function OpenComplexDetailSheet({
             {activeComplexId && <LatestVerifiedSaleClient complexId={activeComplexId} />}
             {fresh && item && displayRankDelta7d !== null && <p className="mt-3 text-caption text-muted">{commonRankTransition(item)} · {item.weeklyRankComparison?.previousSnapshotDate} → {item.snapshotDate}</p>}
             {fresh && needsMarketCapReview({ marketCapDeltaPct7d: displayMarketCapDeltaPct7d }) ? <p className="mt-2 text-caption font-semibold text-muted">큰 시총 변동 · 거래 외에 세대수 등 계산 입력의 변화도 확인이 필요해요.</p> : null}
-            {chartComplexId && <PeriodAreaChart key={chartComplexId} complexId={String(chartComplexId)} />}
+            {chartComplexId && <PeriodAreaChart key={chartComplexId} complexId={String(chartComplexId)} eventId={selectedPublication?.identity.publication_event_id} />}
             <details key={"legacy-"+chartComplexId} className="my-4" onToggle={e=>setArchiveId(e.currentTarget.open && chartComplexId ? String(chartComplexId) : null)}>
               <summary className="cursor-pointer py-2 text-sm text-muted">이전 산식 기록</summary>
               {archiveId === String(chartComplexId) && <>

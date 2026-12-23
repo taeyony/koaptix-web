@@ -1,3 +1,4 @@
+import { PublicReadUnavailable } from "../../../lib/koaptix/publicReadError";
 import { applyValuationScopes, mapComplexChartHistoryMap, mapComplexChartHistoryRows } from "../../../lib/koaptix/mappers";
 import { describeComplexHistory } from "../../../lib/koaptix/complexHistoryCoverage";
 import { getReferenceComparisonWindow } from "../../../lib/koaptix/complexReferenceUpdates";
@@ -207,7 +208,7 @@ export async function GET(request: Request) {
             ? error.message
             : "히스토리 차트를 불러오지 못했다.",
       },
-      { status: 500, ...(referenceRequested ? { headers: { "Cache-Control": "no-store" } } : {}) }
+      { status: error instanceof PublicReadUnavailable ? 503 : 500, ...(referenceRequested || error instanceof PublicReadUnavailable ? { headers: { "Cache-Control": "no-store" } } : {}) }
     );
   }
 }

@@ -1,3 +1,4 @@
+import { PublicReadUnavailable, unavailable } from "../../../lib/koaptix/publicReadError";
 import { readPublicResponse } from "../../../lib/koaptix/publicationReadCache.server";
 /**
  * Tactical map delivery route.
@@ -854,6 +855,7 @@ async function fetchMapPayloadFromLatestBoard(
       if (completeTop1000) queryPromise.gte("rank_all", 1).lte("rank_all", 1000);
 
       const queryResult = await withTimeout<{
+        status?: number;
         data: any[] | null;
         error: { message: string } | null;
         count?: number | null;
@@ -865,6 +867,7 @@ async function fetchMapPayloadFromLatestBoard(
       );
 
       const { data, error } = queryResult;
+      if (error && unavailable(queryResult.status)) throw new PublicReadUnavailable("Map temporarily unavailable");
       if (error) throw error;
       const rows = data ?? [];
       if (completeTop1000 && (queryResult.count !== rows.length || rows.length === 0 || new Set(rows.map(row => String(row.complex_id))).size !== rows.length || rows.some((row, i) => Number(row.rank_all) !== i + 1 || !Number.isSafeInteger(Number(row.market_cap_krw)) || Number(row.market_cap_krw) <= 0))) {
@@ -995,9 +998,9 @@ async function readLive(request: NextRequest) {
     return NextResponse.json(
       buildEmptyMapPayload(universeCode, limit, getErrorMessage(error)),
       {
-        status: isTimeoutError(error) ? 504 : 500,
+        status: isTimeoutError(error) ? 504 : error instanceof PublicReadUnavailable ? 503 : 500,
         headers: {
-          "Cache-Control": MAP_CACHE_CONTROL,
+          "Cache-Control": "private, no-store",
           "X-Koaptix-Map-Cache": "miss",
         },
       },

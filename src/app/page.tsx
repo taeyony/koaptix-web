@@ -1,57 +1,14 @@
-import { share } from "../lib/koaptix/share/cards";
-import { readHomeMapEdition } from "../lib/koaptix/homeMapEdition.server";
-import { HomeV2Terminal } from "../components/home/v2/HomeV2Terminal";
-import {
-  getUniverseLabel,
-  resolveUniverseRequest,
-} from "../lib/koaptix/universes";
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
+import { editionKey, renderStarted } from "../lib/koaptix/isrEdition.server";
+import Home from "./view";
 
-type SearchParamValue = string | string[] | undefined;
-type SearchParamsShape = Record<string, SearchParamValue>;
-
-function pickSingleParam(value: SearchParamValue): string | undefined {
-  return Array.isArray(value) ? value[0] : value;
+export const dynamic = "force-static";
+export const revalidate = false;
+// ISR retains the complete page. Never reuse a previous publication's REST responses.
+export const fetchCache = "force-no-store";
+export { metadata } from "./view";
+export default async function Page() {
+  return <>
+    <span hidden data-ko-edition={editionKey} data-ko-built={renderStarted()} />
+    {await Home({})}
+  </>;
 }
-
-async function resolveSearchParams(
-  input: Promise<SearchParamsShape> | undefined,
-): Promise<SearchParamsShape | undefined> {
-  return input ? await input : undefined;
-}
-
-function getUniverseResolutionLabel(
-  resolution: ReturnType<typeof resolveUniverseRequest>,
-) {
-  return resolution.registryItem?.label ?? resolution.requestedUniverseCode;
-}
-
-export default async function Home({
-  searchParams,
-}: {
-  searchParams?: Promise<SearchParamsShape>;
-}) {
-  const resolvedSearchParams = await resolveSearchParams(searchParams);
-
-  const rawUniverseParam = pickSingleParam(resolvedSearchParams?.universe);
-  const universeResolution = resolveUniverseRequest(rawUniverseParam, {
-    capability: "home",
-  });
-  const universeCode = universeResolution.requestedUniverseCode;
-  const universeUnavailable = universeResolution.universeUnavailable;
-  const universeLabel = getUniverseResolutionLabel(universeResolution);
-
-  const mapEdition = universeUnavailable ? null : await readHomeMapEdition(universeCode);
-
-  return (
-    <HomeV2Terminal
-      edition={mapEdition}
-      universeCode={universeCode}
-      universeLabel={universeLabel}
-      universeUnavailable={universeUnavailable}
-    />
-  );
-}
-
-export const metadata=share("home","/");

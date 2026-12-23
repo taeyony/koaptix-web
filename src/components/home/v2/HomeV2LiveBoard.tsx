@@ -6,7 +6,7 @@ import { formatMarketCapKrw } from "../../../lib/formatters";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { useInitialReadPending, usePublicationRefreshKey } from "../PublicationAutoRefresh";
+import { readPublicationStamp, useObserveEdition, useInitialReadPending, usePublicationRefreshKey } from "../PublicationAutoRefresh";
 import { useRouter } from "next/navigation";
 
 import { useBookmarks } from "../../../hooks/useBookmarks";
@@ -20,6 +20,7 @@ import { getHomeUniverseRegistry } from "../../../lib/koaptix/universes";
 import { formatRankMovement, selectMovementHighlights } from "../../../lib/koaptix/rankingPresentation";
 import { commonRankDelta, verifiedWeeklyRank } from "../../../lib/koaptix/weeklyRankComparison";
 import { HomeV2MovementTicker } from "./HomeV2MovementTicker";
+import { useRankingClock } from "../../../hooks/useRankingClock";
 import { currentRankingWeek } from "../../../lib/koaptix/weeklyFreshness";
 import { getWeeklyReferenceChange } from "../../../lib/koaptix/weeklyReferenceChange";
 import { WeeklyReferenceChange } from "../WeeklyReferenceChange";
@@ -90,7 +91,9 @@ export function HomeV2LiveBoard({ universeCode, universeLabel, universeUnavailab
   children?: ReactNode;
 }) {
   const router = useRouter();
+  const rankingClock = useRankingClock();
   const observedPublication = usePublicationRefreshKey();
+  const observe = useObserveEdition();
   const pendingEdition = useInitialReadPending();
   const publicationKey = observedPublication || (universeCode === "KOREA_ALL" ? nationalBoardMinimum : "");
   const [retryKey, setRetryKey] = useState(0);
@@ -141,6 +144,7 @@ export function HomeV2LiveBoard({ universeCode, universeLabel, universeUnavailab
           if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
           const publication = readRefreshableRanking(payload, universeCode, fullBoardNeeded ? 1000 : 10, publicationKey, acceptedPublications.current[universeCode]);
           acceptedPublications.current[universeCode] = publication;
+          observe(readPublicationStamp(payload)?.key ?? "");
           payload.items = payload.items.map(item => verifiedWeeklyRank(item, payload.weeklyRankComparison));
           // Preserve the publication originally selected for comparison.
           setState({
@@ -169,11 +173,11 @@ export function HomeV2LiveBoard({ universeCode, universeLabel, universeUnavailab
       window.clearTimeout(timeout);
       controller.abort();
     };
-  }, [retryKey, universeCode, universeUnavailable, publicationKey, fullBoardNeeded, pendingEdition]);
+  }, [observe, retryKey, universeCode, universeUnavailable, publicationKey, fullBoardNeeded, pendingEdition]);
 
   const items = state.items;
   const boardDate = state.metadata ? state.metadata.latestBoardDate ?? state.metadata.snapshot_date ?? null : initialEdition?.snapshotDate ?? null;
-  const fresh = currentRankingWeek(boardDate);
+  const fresh = currentRankingWeek(boardDate, rankingClock);
   const publishedCount = state.metadata?.publishedCount;
   const publishedTotal = state.metadata?.publishedTotalKrw;
   const needsNationalWatchlist = isLoaded && bookmarks.length > 0 && universeCode !== "KOREA_ALL";

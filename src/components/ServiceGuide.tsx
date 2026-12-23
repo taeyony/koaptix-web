@@ -31,8 +31,8 @@ export function Mail() {
 export function MailPolicy() {
   return <p>문의 메일은 Google의 Gmail로 받습니다. 문의 처리 완료 후 1년간 보관하고, 기간이 끝나면 첨부파일과 답장을 포함해 휴지통에서도 영구 삭제합니다.</p>;
 }
-export function Guide({page, intro, children}: {page: Page; intro: ReactNode; children: ReactNode}) {
-  const [year, month, day] = effective.split("-");
+export function Guide({page, intro, children, date = effective}: {page: Page; intro: ReactNode; children: ReactNode; date?: string}) {
+  const [year, month, day] = date.split("-");
   return <main className={styles.policy}>
     <header>
       <p className={styles.brand}>서비스 안내</p>
@@ -41,7 +41,7 @@ export function Guide({page, intro, children}: {page: Page; intro: ReactNode; ch
       <p className={styles.byline}>
         <span>KOAPTIX 운영팀</span>
         {(page === "privacy" || page === "terms") &&
-          <time dateTime={effective}>시행일 {year}년 {Number(month)}월 {Number(day)}일</time>}
+          <time dateTime={date}>시행일 {year}년 {Number(month)}월 {Number(day)}일</time>}
       </p>
     </header>
     <nav className={styles.tabs} aria-label="서비스 안내">

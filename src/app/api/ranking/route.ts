@@ -1,3 +1,4 @@
+import { PublicReadUnavailable } from "../../../lib/koaptix/publicReadError";
 import { readPublicResponse } from "../../../lib/koaptix/publicationReadCache.server";
 import { getPublicationTotals } from "../../../lib/koaptix/publicationTotals";
 import { previousWeekDate, verifiedWeeklyRank } from "../../../lib/koaptix/weeklyRankComparison";
@@ -654,7 +655,7 @@ async function readLive(request: NextRequest) {
         message,
       } satisfies RankingApiResponse,
       {
-        status: 500,
+        status: error instanceof PublicReadUnavailable ? 503 : 500,
         headers: { "Cache-Control": RANKING_CACHE_CONTROL },
       },
     );

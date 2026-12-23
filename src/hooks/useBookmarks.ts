@@ -8,6 +8,9 @@ import {
   recordMyHomePublication,
 } from "../lib/koaptix/myHomeStorage";
 import type { MyHomeStorage, MyHomeViewedPublication } from "../lib/koaptix/myHomeStorage";
+import { recordVisit } from "../lib/visits/browser";
+import { BOOKMARK_KEY, parseBookmarkIds } from "../lib/visits/bookmarkState";
+export { parseBookmarkIds } from "../lib/visits/bookmarkState";
 import { resolveUniverseRequest } from "../lib/koaptix/universes";
 
 export type BookmarkDetail = { name: string; locationLabel: string; universeCode?: string };
@@ -17,22 +20,9 @@ type BookmarkState = {
   myHome: MyHomeStorage;
   storageUnavailable: boolean;
 };
-const BOOKMARK_KEY = "koaptix_bookmarks";
+
 const DETAIL_KEY = "koaptix_bookmark_details";
 const CHANGE_EVENT = "koaptix-bookmarks-changed";
-
-export function parseBookmarkIds(stored: string | null): string[] {
-  try {
-    const value: unknown = stored ? JSON.parse(stored) : [];
-    if (!Array.isArray(value)) return [];
-    return [...new Set(value.flatMap((id: unknown) => {
-      const text = typeof id === "string" ? id.trim() : typeof id === "number" && Number.isSafeInteger(id) ? String(id) : "";
-      return /^[1-9]\d*$/.test(text) ? [text] : [];
-    }))];
-  } catch {
-    return [];
-  }
-}
 
 function parseDetails(stored: string | null): Record<string, BookmarkDetail> {
   try {
@@ -124,6 +114,18 @@ export function useBookmarks() {
       localStorage.setItem(MY_HOME_STORAGE_KEY, JSON.stringify(next.myHome));
       saved = true;
     } catch { /* The shared event still updates every mounted control. */ }
+    if (saved && !previous.storageUnavailable) {
+      const delta = next.bookmarks.length - previous.bookmarks.length;
+      const homeSet = next.myHome.primaryComplexId !== null &&
+        next.myHome.primaryComplexId !== previous.myHome.primaryComplexId;
+      try {
+        if (delta || homeSet) recordVisit({
+          hadSaved: previous.bookmarks.length > 0,
+          change: delta > 0 ? "add" : delta < 0 ? "remove" : undefined,
+          homeSet,
+        });
+      } catch { /* The bookmark is already saved. Notify other views as usual. */ }
+    }
     window.dispatchEvent(new CustomEvent(CHANGE_EVENT, {
       detail: { bookmarks: next.bookmarks, details: next.details, myHome: next.myHome, saved },
     }));

@@ -6,6 +6,7 @@ import type { RankingItem } from "../../lib/koaptix/types";
 import { commonRankDelta, commonRankMovement as getAuthoritativeMovement, commonRankTransition, needsMarketCapReview } from "../../lib/koaptix/weeklyRankComparison";
 import { formatPublicLocation } from "../../lib/koaptix/districtIdentity";
 import { publicComplexName } from "../../lib/koaptix/rankingPresentation";
+import { useRankingClock } from "../../hooks/useRankingClock";
 import { currentRankingWeek } from "../../lib/koaptix/weeklyFreshness";
 import { getWeeklyReferenceChange } from "../../lib/koaptix/weeklyReferenceChange";
 import { WeeklyReferenceChange } from "./WeeklyReferenceChange";
@@ -58,7 +59,8 @@ export function RankingCard({
   variant = "default",
   currentSnapshotDate = null,
 }: RankingCardProps) {
-  const fresh = currentRankingWeek(item.snapshotDate) && (!currentSnapshotDate || currentSnapshotDate === item.snapshotDate);
+  const rankingClock = useRankingClock();
+  const fresh = currentRankingWeek(item.snapshotDate, rankingClock) && (!currentSnapshotDate || currentSnapshotDate === item.snapshotDate);
   const referenceWeek = fresh ? getWeeklyReferenceChange(item) : null;
   const movement = fresh ? getAuthoritativeMovement(item) : null;
   const rankDelta = fresh ? commonRankDelta(item) : null;

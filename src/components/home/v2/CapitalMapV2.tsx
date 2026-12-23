@@ -6,7 +6,7 @@ import { useReleaseState } from "../../../hooks/useReleaseState";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { SPECIAL_CITY, regionDirectoryHref } from "../../../lib/koaptix/jeonnamGwangju";
-import { useInitialReadPending, usePublicationRefreshKey } from "../PublicationAutoRefresh";
+import { useObserveEdition, useInitialReadPending, usePublicationRefreshKey } from "../PublicationAutoRefresh";
 import southKoreaMap from "@svg-maps/south-korea";
 
 import { HomeV2SectionHeading } from "./HomeV2SectionHeading";
@@ -93,6 +93,7 @@ function RegionTotal({ region, scope }: {
 }
 
 export function CapitalMapV2({ universeCode, universeLabel, universeUnavailable, onSummary, initialProvince, initialPayload }: { initialPayload?: MapPayload | null; initialProvince?: string; universeCode: string; universeLabel: string; universeUnavailable: boolean; onSummary?: (summary: PublishedMapSummary | null) => void }) {
+  const observe = useObserveEdition();
   const publicationKey = usePublicationRefreshKey();
   const pendingEdition = useInitialReadPending();
 
@@ -136,6 +137,7 @@ export function CapitalMapV2({ universeCode, universeLabel, universeUnavailable,
         }
         if (active) {
           window.clearTimeout(reset);
+          observe([payload.publication_version, payload.generation_id, payload.publication_event_id, payload.published_at].join(":"));
           onSummary?.(summarizePublishedMap(payload, universeCode));
           setState({ status: "ready", payload, message: null });
         }
@@ -161,7 +163,7 @@ export function CapitalMapV2({ universeCode, universeLabel, universeUnavailable,
       window.clearTimeout(timeout);
       controller.abort();
     };
-  }, [retryKey, universeCode, universeUnavailable, onSummary, publicationKey, initialPayload, pendingEdition]);
+  }, [observe, retryKey, universeCode, universeUnavailable, onSummary, publicationKey, initialPayload, pendingEdition]);
 
   const sampleSize = state.status === "ready" ? state.payload.sourceRowsUsed : undefined;
   const nationalScope = universeCode === "KOREA_ALL" && sampleSize

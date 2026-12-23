@@ -1,5 +1,6 @@
 "use client";
 import { nationalBoardMinimum } from "../../lib/koaptix/publicBoardRefresh";
+import { useRankingClock } from "../../hooks/useRankingClock";
 import { currentRankingWeek } from "../../lib/koaptix/weeklyFreshness";
 import { useReleaseState } from "../../hooks/useReleaseState";
 
@@ -534,6 +535,7 @@ export function RankingBoardClient({
   const observedPublication = usePublicationRefreshKey();
   const pendingEdition = useInitialReadPending();
   const router = useRouter();
+  const rankingClock = useRankingClock();
   const searchParams = useSearchParams();
 
   const initialDistrictQuery = searchParams?.get("district") ?? "";
@@ -1272,7 +1274,7 @@ export function RankingBoardClient({
     return () => controller.abort();
   }, [requestedComparison, requestedComparisonSeed, requestedComparisonDate, requestedComparisonEvent, comparisonRequestKey, boardUniverseCode, boardDeliveryMeta, presentationBoardItems, isBoardLoading]);
 
-  const fresh = currentRankingWeek(presentationBoardItems[0]?.snapshotDate);
+  const fresh = currentRankingWeek(presentationBoardItems[0]?.snapshotDate, rankingClock);
   const hasRankComparisons = fresh && presentationBoardItems.some(item => normalizeRankMovement(item) !== null);
   // Bookmarked movement links must still show the current ranking when this week has no table.
   const activeSort = !fresh || (!hasRankComparisons && rankingSort.startsWith("rank-")) ? "rank" : rankingSort;
