@@ -1,5 +1,9 @@
 "use client";
 
+import dynamic from "next/dynamic";
+import currentWeek from "../../../lib/weekly/current.json";
+const WeeklySummary=dynamic(()=>import("./WeeklySummary"),{ssr:false});
+const weeklyHref="/regions/dong/changes/"+currentWeek.date;
 import { nationalBoardMinimum } from "../../../lib/koaptix/publicBoardRefresh";
 import { PriceOrigin } from "../PriceOrigin";
 import { formatMarketCapKrw } from "../../../lib/formatters";
@@ -304,6 +308,9 @@ export function HomeV2LiveBoard({ universeCode, universeLabel, universeUnavailab
             onChange={code => router.push(publishedDirectoryHref({ universe: code }))} />
         </div>
         <nav aria-label="지역 목록 보기" className="mt-3 flex flex-wrap gap-2 text-sm font-semibold">
+          <Link prefetch={false} href={weeklyHref} className="[font-family:system-ui,sans-serif] inline-flex min-h-11 items-center gap-2 rounded-lg bg-[var(--ko-accent-soft)] px-3 py-2 text-accent">
+            이번 주 동네 변화 {currentWeek.mock?"· 모의":""} →
+          </Link>
           <Link href={rankingHref} prefetch={false} aria-current="true" className="inline-flex min-h-11 items-center rounded-lg border border-accent bg-[var(--ko-accent-soft)] px-3 text-accent">공표 순위</Link>
           <Link href={complexDirectoryHref({ universe: universeCode, order: "amount" })} prefetch={false} className="inline-flex min-h-11 items-center rounded-lg border border-[var(--ko-border)] px-3 text-muted hover:text-ink">산정 금액순</Link>
         </nav>
@@ -423,6 +430,7 @@ export function HomeV2LiveBoard({ universeCode, universeLabel, universeUnavailab
         className="order-6 border-t border-[var(--ko-border)] py-7 lg:order-4 lg:border-l lg:pl-8"
       >
         <HomeV2SectionHeading title="관심목록" note={`이 브라우저에만 저장${isLoaded ? ` · ${bookmarks.length}개` : ""}`} />
+        {isLoaded && bookmarks.length>0 && <WeeklySummary ids={bookmarks} blocked={storageUnavailable} board={nationalMyHomeStatus==="ready"?nationalMyHomeBoard:null} href={weeklyHref}/>}
         {storageUnavailable ? <p role="status" className="mt-3 text-caption text-muted">브라우저 저장소를 사용할 수 없어 새로고침 후에는 변경 사항이 유지되지 않을 수 있습니다.</p> : null}
         {!isLoaded ? (
           <p className="mt-7 text-sm text-muted">관심목록 확인 중</p>

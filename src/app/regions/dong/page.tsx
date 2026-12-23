@@ -1,3 +1,4 @@
+import week from "../../../lib/weekly/current.json";
 import { share } from "../../../lib/koaptix/share/cards";
 import { currentTowns, compatible, patchFor, closeRace, CloseRace, Listing, SurveyNotice } from "../../../lib/koaptix/regionalSurvey.server";
 import Link from "next/link";
@@ -29,6 +30,7 @@ export default async function TownPage({searchParams}: {searchParams: Promise<Pa
   const raw = active && town && active.boards[town[0]];
   const board = raw && compareTown(raw, official);
   const link = "/regions/dong?district=" + district?.[0] + "&dong=" + town?.[0];
+  const published = new Date(Date.parse(week.published) + 9 * 3600000).toISOString().slice(0, 10);
   const race = board && closeRace(board.rows, extra);
   return <main className="mx-auto max-w-3xl px-4 py-5 text-ink sm:px-8 sm:py-8">
     <nav className="flex gap-5 text-sm font-semibold text-accent">
@@ -37,11 +39,16 @@ export default async function TownPage({searchParams}: {searchParams: Promise<Pa
       <Link prefetch={false} href="/ranking?universe=KOREA_ALL&view=published">전국 공식 순위</Link>
     </nav>
     <h1 className="mt-4 text-2xl sm:mt-7 sm:text-3xl font-bold tracking-tight">동별 시가총액 순위</h1>
+    {(!town || active?.publication.event === week.event) && (
+      <p className="mt-2 flex flex-wrap gap-x-2 text-sm leading-6 text-muted">
+        <span>순위 기준일 {week.date}</span><span>공표일 {published}</span>
+      </p>
+    )}
     <p className="mt-2 text-sm leading-6 text-muted">법정동 기준 · 이 페이지 주소로 목록을 공유해요.</p>
     <DongPicker selected={read("sido")} key={link} options={districts} district={district?.[0] || ""} town={town?.[0] || ""} official={official} />
     {!town && params.dong !== undefined && <p role="alert" className="mt-5">시·군·구와 읍·면·동을 다시 확인해 주세요.</p>}
     {district && town && <section className="mt-6 sm:mt-10" aria-label="동별 비교">
-      <p className="text-sm text-muted">{district[1]}{active && " · " + active.publication.date + " 기준"}</p>
+      <p className="text-sm text-muted">{district[1]}</p>
       <h2 className="mt-1 text-2xl font-bold">{town[1]}</h2>
       <nav aria-label="비교 범위" className="my-3 flex gap-1 rounded-xl border border-[var(--ko-border)] p-1 text-sm font-semibold">
         {["추정 포함","공식 단지만"].map((label,i) => <a key={label}

@@ -12,7 +12,7 @@ export default function AboutPage() {
     </section>
     <section>
       <h2>어떤 단지가 공식 순위에 드나요?</h2>
-      <p>KOAPTIX는 분양 세대의 95% 이상에서 가격을 확인하고 거래와 세대 구성 검사를 통과한 단지를 공식 순위에 넣습니다. 별도 추정과 조사 추정은 공식 순위와 합계에서 제외합니다.</p>
+      <p style={{ fontFamily: "system-ui, sans-serif" }}>임대 세대를 제외한 분양 세대의 95% 이상에서 면적별 대표가격을 확인하고, 거래와 세대 구성 검사도 통과한 단지가 공식 순위에 듭니다. 별도 추정과 조사 추정은 공식 순위와 합계에서 제외합니다.</p>
       <p>동·지구에서 가격을 계산하지 못한 단지나 경계가 불분명한 단지가 선두를 바꿀 수 있으면 1위 판정을 보류합니다. <Link href="/methodology" prefetch={false}>산정 방법 살펴보기</Link></p>
     </section>
     <section>

@@ -160,7 +160,7 @@ export default async function PlayPage() {
           <p className={styles.kicker}>우리 아파트도 찾아볼까요?</p>
           <h2 className={styles.finalTitle}>이제, 우리 아파트 차례.</h2>
           <a className={styles.primaryLink} href="#home-v2-search">검색창으로 돌아가 입력하기 <span aria-hidden="true">↑</span></a>
-          <p className={styles.scopeNote}>찾은 단지는 상세 화면의 공유 버튼으로 함께 볼 수 있어요.</p>
+          <p className={styles.scopeNote}>순위표에서 단지를 누르면 상세 창의 공유 버튼으로 링크를 보낼 수 있어요.</p>
         </section>
 
         <footer className={styles.footer}>

@@ -4,6 +4,9 @@ import styles from "./privacy.module.css";
 import { VisitChoice } from "../../components/VisitChoice";
 import { measurementDate } from "../../lib/visits/model";
 
+// Change only with the policy text, independently of ranking editions.
+const currentPolicyDate = "2026-12-24";
+
 const sections = {
   search: "검색과 접속 기록",
   email: "문의 메일",
@@ -119,9 +122,9 @@ function ProviderTables({current}: {current: boolean}) {
 }
 
 
-export function PrivacyPolicy({current}: {current: boolean}) {
+export function PrivacyPolicy({current,summary=false}: {current: boolean;summary?:boolean}) {
   const contents = current ? { visits: "방문 통계와 거부 방법", ...sections } : sections;
-  return <Guide page="privacy" date={current ? measurementDate : undefined} intro="회원가입 없이 이용할 수 있습니다. 관심목록은 내 기기에 저장되고 문의 메일은 운영팀에 전달됩니다.">
+  return <Guide page="privacy" date={current ? (summary ? currentPolicyDate : measurementDate) : undefined} intro="회원가입 없이 이용할 수 있습니다. 관심목록은 내 기기에 저장되고 문의 메일은 운영팀에 전달됩니다.">
     <nav className={styles.contents} aria-label="개인정보 처리방침 목차">
       {Object.entries(contents).map(([id, title]) => <a key={id} href={"#" + id}>{title}</a>)}
     </nav>
@@ -154,6 +157,7 @@ export function PrivacyPolicy({current}: {current: boolean}) {
           <dd>이 브라우저에 첫 방문일과 마지막 방문일, 월별 첫 방문일과 등록·재방문 여부를 저장합니다. 월별 기록은 첫 방문일에서 35일이 지난 뒤 다음 방문 때 정리합니다. 90일 이상 방문하지 않으면 다음 방문 때 이전 통계 기록을 초기화합니다. 방문하지 않는 동안에는 기기에 남을 수 있습니다. 거부 설정은 다시 켜거나 사이트 데이터를 지울 때까지 유지됩니다.</dd>
         </>}
         <dt>관심목록과 보기 설정</dt>
+        {current && summary && <dd>지난 방문과 비교하려고 이 브라우저에 홈에서 확인한 시점과 공표 기준일, 관심 단지의 공식 시가총액·전국 순위·동 순위와 지역 코드를 저장합니다. 다음 비교 때 새 기록으로 바꾸며 사이트 데이터를 지우면 삭제됩니다. 이 비교를 위해 관심목록이나 방문 시점을 서버로 보내지 않습니다.</dd>}
         <dd>브라우저에 관심 단지의 번호·이름·지역과 최근 순위, 내 아파트 지정, 최근 지역, 테마와 기사 보기 방식을 저장합니다. 설정을 바꾸거나 저장 정보를 지울 때까지 남을 수 있습니다. 내 아파트 지정을 해제한 뒤에도 관심목록에서 따로 제거할 수 있습니다.</dd>
         <dt>검색 복귀와 지도</dt>
         <dd>탭 저장소에는 최근 16건까지의 검색어·지역·검색 방식·선택 결과·스크롤 위치, {current ? "화면 복원 정보 등이 남을 수 있습니다. 지도에는 미리 준비한 지역 대표 좌표를 사용합니다. 좌표가 없는 지역은 카카오에 지역명을 보내 위치를 찾고 그 결과를 현재 탭에 임시로 저장할 수 있습니다." : "화면 복원 정보와 지도에 표시할 지역의 좌표 등이 남을 수 있습니다."} 탭을 닫으면 보통 지워지지만 세션 복원 시 다시 열릴 수 있습니다.</dd>
@@ -178,7 +182,8 @@ export function PrivacyPolicy({current}: {current: boolean}) {
     </section>
     <section aria-labelledby="history">
       <h2 id="history" tabIndex={-1}>{sections.history}</h2>
-      {current && <p>이번 변경으로 지도 좌표를 찾고 저장하는 방법을 구체화하고 방문 통계 항목과 거부 방법을 추가했습니다. <a href="/privacy/2026-12-18">이전 방침 보기(2026년 12월 18일 시행)</a></p>}
+      {current && summary && <p>관심 단지 변경 요약에 쓰는 기기 저장 내용을 추가했습니다. <a href="/privacy/visits">이전 방침 보기(방문 통계 도입 당시)</a></p>}
+      {current && !summary && <p>이번 변경으로 지도 좌표를 찾고 저장하는 방법을 구체화하고 방문 통계 항목과 거부 방법을 추가했습니다. <a href="/privacy/2026-12-18">이전 방침 보기(2026년 12월 18일 시행)</a></p>}
       <p>이 방침은 상단 시행일부터 적용합니다. 방침이 바뀌면 변경 내용, 적용일과 이전 방침을 이곳에 안내합니다.</p>
     </section>
   </Guide>;

@@ -1,5 +1,6 @@
 "use client";
 
+import { forgetRemoved } from "../lib/weekly/compare";
 import { useCallback, useState, useEffect, useRef } from "react";
 import {
   emptyMyHomeStorage,
@@ -116,6 +117,7 @@ export function useBookmarks() {
     } catch { /* The shared event still updates every mounted control. */ }
     if (saved && !previous.storageUnavailable) {
       const delta = next.bookmarks.length - previous.bookmarks.length;
+      if (delta < 0) forgetRemoved(next.bookmarks);
       const homeSet = next.myHome.primaryComplexId !== null &&
         next.myHome.primaryComplexId !== previous.myHome.primaryComplexId;
       try {

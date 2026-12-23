@@ -25,6 +25,7 @@ export default function config(phase: string): NextConfig {
     loadBuildModule("./src/lib/koaptix/build/facts-search-directory.cjs").refreshFactsSearchDirectory();
   }
   if (phase === PHASE_PRODUCTION_BUILD) {
+    loadBuildModule("./src/lib/weekly/guard.cjs")(process.cwd());
     // The HTML, browser bundle and prerendered release route share this build ID.
     const release = loadBuildModule("./src/lib/koaptix/build/build-frontend.cjs").ensureChartGate(process.cwd());
     return {
