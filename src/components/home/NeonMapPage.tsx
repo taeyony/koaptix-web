@@ -11,7 +11,6 @@ import type { MapPayload } from "./v2/CapitalMapV2";
 import { useRouter } from "next/navigation";
 import { getMapUniverseRegistry, getUniverseLabel, resolveUniverseRequest } from "../../lib/koaptix/universes";
 import type { RankingItem } from "../../lib/koaptix/types";
-import { ThemeToggle } from "./ThemeToggle";
 import { HomeV2Search } from "./v2/HomeV2Search";
 
 const EMPTY_ITEMS: RankingItem[] = [];
@@ -68,15 +67,15 @@ export function NeonMapPage({universe, initialDirectory}: {universe: string | nu
 
   return <main className="ko-neon-page bg-[var(--ko-bg)] text-ink" data-testid="neon-map-page">
     <div className="mx-auto flex h-full w-full max-w-[2560px] flex-col gap-2">
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-1">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-1 pt-4">
         <div>
-          <h1 className="text-lg font-bold"><Link href="/">KOAPTIX</Link><span className="ml-3 text-base font-semibold">지역별 시가총액</span></h1>
+          <h1 className="text-lg font-bold">지역별 시가총액</h1>
           {summary && <p className="text-sm text-muted">지도 기준일 <time dateTime={summary.snapshotDate}>{summary.snapshotDate}</time> · 지도 표본 {summary.complexCount.toLocaleString("ko-KR")}곳</p>}
         </div>
-        <nav className="flex flex-wrap items-center gap-4" aria-label="지도 페이지 탐색">
+        <div className="flex flex-wrap items-center gap-3 text-caption">
           <Link className="ko-text-link" href="/#capital-map">전국 요약 지도</Link>
           <Link className="ko-text-link" href={"/ranking?" + new URLSearchParams({ universe: available ? code : "KOREA_ALL" })}>랭킹 보기 ↗</Link>
-        </nav>
+        </div>
       </header>
       {available && summary ? <MapProvinceList directory={summary} /> : null}
       {!available ? <div>{regionControl}<p className="rounded-xl border border-[var(--ko-border)] p-6">이 지역의 상세 지도는 아직 공개되지 않았어요. 위에서 다른 지역을 선택해 주세요.</p></div>
@@ -89,7 +88,7 @@ export function NeonMapPage({universe, initialDirectory}: {universe: string | nu
           <HomeV2Search universeCode={code} />
         </section> : <div className="min-h-[500px] flex-1">
           <ExistingNeonMap key={code} items={EMPTY_ITEMS} onDirectory={setLatest}
-            toolbar={<>{regionControl}<div className="ko-neon-theme"><ThemeToggle /></div></>} />
+            toolbar={regionControl} />
         </div>}
     </div>
   </main>;

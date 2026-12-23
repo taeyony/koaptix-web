@@ -23,9 +23,7 @@ body {
 
 .ko-neon-page { height: 100dvh; min-height: 560px; padding: 8px 16px; }
 .ko-neon-page > div > header { min-height: 40px; }
-.ko-neon-page nav { font-size: var(--ko-size-label); }
-.ko-neon-controls { position: relative; z-index: 30; display: grid; grid-template-columns: minmax(160px, .8fr) minmax(240px, 2fr) auto auto; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--ko-border); }
-.ko-neon-theme { grid-column: 4; grid-row: 1; }
+.ko-neon-controls { position: relative; z-index: 30; display: grid; grid-template-columns: minmax(160px, .8fr) minmax(240px, 2fr) auto; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--ko-border); }
 .ko-neon-controls [data-testid="neon-map-local-search"] { grid-column: 2; grid-row: 1; margin: 0; }
 .ko-neon-controls [data-testid="neon-map-local-search"] > div:first-of-type { min-height: 44px; padding: 4px 12px; box-shadow: none; }
 .ko-neon-controls input { font-size: 18px; }
@@ -40,14 +38,13 @@ body {
 @media (max-width: 767px) {
   .ko-neon-page { padding: 8px; }
   .ko-neon-controls { grid-template-columns: minmax(0, 1fr) auto; padding: 6px 8px; gap: 4px 8px; }
-  .ko-neon-theme { grid-column: 2; grid-row: 1; }
+  .ko-neon-controls > label { grid-column: 1 / -1; grid-row: 1; }
   .ko-neon-controls [data-testid="neon-map-local-search"] { grid-column: 1; grid-row: 2; }
   .ko-neon-settings { grid-column: 2; grid-row: 2; font-size: 12.5px; }
   .ko-neon-settings > summary { max-width: 108px; }
   .ko-neon-controls [data-testid="neon-map-local-search"] > div:first-of-type > span:first-child { display: none; }
   .ko-neon-legend { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 4px 8px; font-size: 12.5px; line-height: 1.35; }
   .ko-neon-legend > p { grid-column: 1 / -1; }
-  .ko-neon-page nav { gap: 12px; }
 }
 
 .ko-index-select,
@@ -683,3 +680,41 @@ body {
 .top-study{max-width:52rem;margin:0 auto;padding:1.25rem;color:#ecf4f3;background:#111d26;font:1rem/1.55 system-ui,sans-serif}.top-study h1{font-size:clamp(1.6rem,5vw,2.3rem);margin:.6rem 0}.top-study h2{font-size:1.25rem;margin-top:2.2rem}.top-study table{border-collapse:collapse;width:100%;margin-top:.85rem}.top-study th,.top-study td{padding:.65rem .25rem;border-bottom:1px solid #31414d;text-align:left}.top-study thead th{color:#b7cace;font-size:.82rem}.top-study td:first-child,.top-study td:last-child{white-space:nowrap;font-variant-numeric:tabular-nums}.top-study td:last-child,.top-study th:last-child{text-align:right}.top-study a{color:#95e7d5;text-underline-offset:.2em}.estimate-tag{font-size:.76rem;color:#ffdca2}.estimate-help summary{cursor:pointer;display:inline-grid;place-items:center;border:1px solid #78989b;border-radius:50%;min-width:1.8rem;min-height:1.8rem}.estimate-help p{max-width:32rem;color:#d1dee1}.rank-pair{display:flex;flex-wrap:wrap;gap:2rem}.rank-pair dt{color:#b7cace;font-size:.85rem}.rank-pair dd{margin:0;font-weight:700}.site-money{font-size:1.28rem}.top-study ul{padding-left:1.35rem}@media(max-width:410px){.top-study{padding:.8rem}.top-study table{font-size:.85rem}.top-study thead th{font-size:.74rem}.top-study th{overflow-wrap:anywhere}.estimate-tag{display:inline-block}}
 
 .rank-address{display:block;color:#b7cace;font-size:.8em;font-weight:400}.rank-mode{display:flex;gap:.4rem;padding:.6rem;align-items:center}.rank-mode a{padding:.55rem .85rem;border:1px solid #607382;border-radius:.6rem;color:#d0dce1}.rank-mode [aria-current=page]{background:#c6eee8;color:#102b30;font-weight:700}
+
+/* Keep the nationwide table and rank labels on their surrounding theme. */
+:root[data-theme="day"] .top-study {
+  color: var(--ko-ink);
+  background: var(--ko-surface);
+}
+:root[data-theme="day"] .top-study :is(th, td) {
+  border-bottom-color: var(--ko-border);
+}
+:root[data-theme="day"] .top-study thead th,
+:root[data-theme="day"] .rank-address,
+:root[data-theme="day"] .rank-pair dt,
+:root[data-theme="day"] .estimate-help p {
+  color: var(--ko-muted);
+}
+:root[data-theme="day"] .top-study a {
+  color: var(--ko-accent);
+}
+:root[data-theme="day"] .estimate-tag {
+  color: var(--ko-warning);
+}
+:root[data-theme="day"] .rank-mode a {
+  color: var(--ko-ink);
+  border-color: var(--ko-muted);
+}
+:root[data-theme="day"] .rank-mode a[aria-current="page"] {
+  color: var(--ko-surface);
+  background: var(--ko-accent);
+  border-color: var(--ko-accent);
+}
+
+/* Official rank cards use slate utilities for addresses, captions and controls. */
+:root:not([data-theme="day"]) [data-testid="ranking-card"] :is(.text-slate-500, .text-slate-600) {
+  color: var(--ko-muted);
+}
+:root:not([data-theme="day"]) [data-testid="ranking-card"] button:is(.text-slate-500, .text-slate-600):hover {
+  color: var(--ko-accent);
+}

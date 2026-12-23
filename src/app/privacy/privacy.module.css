@@ -11,8 +11,7 @@
 .policy a { color: var(--ko-accent); text-decoration: underline; text-underline-offset: .22em; }
 .policy :is(a, h2):focus-visible { outline: 2px solid var(--ko-focus); outline-offset: 3px; }
 .brand, .byline { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; color: var(--ko-muted); font-size: .875rem; }
-.brand a { text-decoration: none; font-weight: 850; letter-spacing: .07em; }
-.brand span, .byline time { border-inline-start: 1px solid var(--ko-border); padding-left: .75rem; line-height: 1; }
+.byline time { border-inline-start: 1px solid var(--ko-border); padding-left: .75rem; line-height: 1; }
 .policy h1 { margin: .65rem 0 .75rem; font-size: clamp(1.95rem, 5.8vw, 2.8rem); font-weight: 800; line-height: 1.24; letter-spacing: -.055em; }
 .lead { font-size: clamp(1.05rem, 2vw, 1.18rem); line-height: 1.65; }
 .byline { margin-top: 1.2rem; }

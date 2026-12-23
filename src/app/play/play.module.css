@@ -12,15 +12,6 @@
   margin-inline: auto;
 }
 
-.header {
-  display: flex;
-  min-height: 5.5rem;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ko-space-2);
-  border-bottom: 1px solid var(--ko-border);
-}
-
 .brand {
   display: inline-flex;
   min-height: 2.75rem;
@@ -31,48 +22,6 @@
   font-weight: 800;
   letter-spacing: 0.025em;
   text-decoration: none;
-}
-
-.brandMark {
-  display: inline-grid;
-  width: 1.875rem;
-  height: 1.875rem;
-  place-items: center;
-  border: 1px solid var(--ko-accent);
-  border-radius: 0.375rem;
-  background: var(--ko-accent-soft);
-  color: var(--ko-accent);
-  font-size: 1rem;
-  line-height: 1;
-}
-
-.headerLinks {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--ko-space-3);
-  color: var(--ko-muted);
-  font-size: var(--ko-size-control);
-  font-weight: 600;
-}
-
-.headerLinks a {
-  display: inline-flex;
-  min-height: 2.75rem;
-  align-items: center;
-  flex-shrink: 0;
-  text-decoration: none;
-  text-underline-offset: 0.3em;
-  white-space: nowrap;
-}
-
-.headerLinks :global(.theme-toggle) {
-  flex-shrink: 0;
-}
-
-.headerLinks a:hover {
-  color: var(--ko-accent);
-  text-decoration: underline;
 }
 
 .hero {
@@ -685,23 +634,13 @@
     width: calc(100% - 2rem);
   }
 
-  .header {
-    min-height: 4.5rem;
-    gap: var(--ko-space-1);
-  }
-
-  .headerLinks {
-    gap: 0.75rem;
-    font-size: var(--ko-size-caption);
-  }
-
   .brand {
     gap: var(--ko-space-1);
     font-size: 1rem;
   }
 
   .hero {
-    padding-block: var(--ko-space-4) var(--ko-space-5);
+    padding-block: max(2rem, var(--ko-space-4)) var(--ko-space-5);
   }
 
   .eyebrow {

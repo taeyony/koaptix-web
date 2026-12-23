@@ -35,7 +35,7 @@ export function Guide({page, intro, children}: {page: Page; intro: ReactNode; ch
   const [year, month, day] = effective.split("-");
   return <main className={styles.policy}>
     <header>
-      <p className={styles.brand}><Link href="/" prefetch={false}>KOAPTIX</Link><span>서비스 안내</span></p>
+      <p className={styles.brand}>서비스 안내</p>
       <h1>{pages[page][0]}</h1>
       <p className={styles.lead}>{intro}</p>
       <p className={styles.byline}>

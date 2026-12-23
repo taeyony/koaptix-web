@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { readCurrentRegionalBoards, readPublicMap } from "../../../lib/koaptix/publicSurfaceEdition.server";
 import { redirect } from "next/navigation";
 import { complexDirectoryHref, INTEGRATED_DIRECTORY_SCOPE } from "../../../lib/koaptix/regionComplexDirectory";
@@ -20,7 +19,6 @@ export default async function Page({ searchParams }: {searchParams: Promise<Reco
   const map = mapOpen ? await readPublicMap("KOREA_ALL") : null;
   const queryString = new URLSearchParams(["view","q","district","asOf"].map(key => [key,text(key)])).toString();
   return <main className="mx-auto min-h-screen max-w-4xl px-4 py-8 text-ink sm:px-8">
-    <Link href="/" prefetch={false} className="ko-text-link">KOAPTIX 홈</Link>
     <h1 className="mt-6 text-3xl font-bold">{SPECIAL_CITY}</h1>
     <RegionDirectory key={map?.payload.publication_event_id ?? directory?.stamp ?? queryString} queryString={queryString} initialMap={map?.payload ?? null} initialDirectory={directory} locations={integratedRegionLocations()} />
   </main>;

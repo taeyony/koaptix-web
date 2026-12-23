@@ -1,8 +1,8 @@
 @import "../../components/insights/cards.css";
 .oy-publication{min-height:100vh;background:var(--ko-bg,var(--ko-surface));color:var(--ko-ink);font-family:var(--ko-font-ui),sans-serif}
-.oy-mast{border-bottom:1px solid var(--ko-border);background:var(--ko-surface)}
-.oy-mast nav,.oy-foot{width:min(70rem,calc(100% - 2rem));margin:auto;min-height:4rem;display:flex;align-items:center;gap:clamp(.75rem,2.7vw,2.6rem);flex-wrap:wrap}
-.oy-mast a,.oy-foot a{font-size:.9rem}.oy-mast .oy-brand{color:var(--ko-accent);font-size:1.2rem;font-weight:800;letter-spacing:.03em}.oy-mast .theme-toggle{margin-left:auto;position:static}
+
+.oy-foot{width:min(70rem,calc(100% - 2rem));margin:auto;min-height:4rem;display:flex;align-items:center;gap:clamp(.75rem,2.7vw,2.6rem);flex-wrap:wrap}
+.oy-foot a{font-size:.9rem}
 .oy-page{width:min(70rem,calc(100% - 2rem));margin:auto;padding-block:clamp(2rem,5vw,5rem)}
 .oy-index-head{max-width:44rem;margin-bottom:2.5rem}.oy-publication h1{font-size:clamp(2.15rem,4.6vw,3.8rem);line-height:1.16;letter-spacing:-.055em;font-weight:730;word-break:keep-all;overflow-wrap:anywhere;margin:.65rem 0 1.15rem}
 .oy-index-head p,.oy-deck{font-size:clamp(1.05rem,1.5vw,1.25rem);line-height:1.75;color:var(--ko-muted);word-break:keep-all;overflow-wrap:anywhere}
@@ -57,4 +57,4 @@
   .oy-archive[data-view="list"] .oy-card { grid-template-columns:minmax(0,1fr); padding-block:.7rem; }
   .oy-archive[data-view="list"] .oy-card-link { grid-template-columns:minmax(0,1fr); gap:.18rem; }
 }
-@media(max-width:430px){.oy-mast nav{gap:.6rem}.oy-mast .theme-toggle{font-size:.72rem}.oy-article{width:calc(100% - 2rem)}.oy-evidence dl{grid-template-columns:1fr;gap:.2rem}.oy-evidence dd{margin-bottom:.45rem}.oy-figure th,.oy-figure td{padding:.6rem .25rem;font-size:.84rem}.oy-meta{column-gap:.9rem}}
+@media(max-width:430px){.oy-article{width:calc(100% - 2rem)}.oy-evidence dl{grid-template-columns:1fr;gap:.2rem}.oy-evidence dd{margin-bottom:.45rem}.oy-figure th,.oy-figure td{padding:.6rem .25rem;font-size:.84rem}.oy-meta{column-gap:.9rem}}

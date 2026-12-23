@@ -10,6 +10,7 @@ function checksum(file) {
 }
 
 function ensureChartGate(app, freshBuild=false) {
+  require('./weekly-edition.cjs')(app);
   const release = process.env.KOAPTIX_BUILD_UUID ??= randomUUID();
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(release))
     throw Error('Invalid frontend build UUID');

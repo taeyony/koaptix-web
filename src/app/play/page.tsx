@@ -4,7 +4,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { HomeV2Search } from "../../components/home/v2/HomeV2Search";
 import { PlayMatchup } from "../../components/home/PlayMatchup";
-import { ThemeToggle } from "../../components/home/ThemeToggle";
 import FormulaExplainer from "../../components/home/FormulaExplainer";
 import { formatKrwCompact } from "../../lib/formatters";
 import { getLatestRankBoard } from "../../lib/koaptix/queries";
@@ -104,16 +103,6 @@ export default async function PlayPage() {
   return (
     <main className={styles.page} data-testid="ranking-play-page">
       <div className={styles.shell}>
-        <header className={styles.header}>
-          <Link href="/" className={styles.brand} aria-label="KOAPTIX 홈">
-            <span className={styles.brandMark} aria-hidden="true">K.</span> KOAPTIX
-          </Link>
-          <nav className={styles.headerLinks} aria-label="페이지 탐색">
-            <Link href="/ranking?universe=KOREA_ALL">전체 랭킹 <span aria-hidden="true">↗</span></Link>
-            <ThemeToggle />
-          </nav>
-        </header>
-
         <section className={styles.hero} aria-labelledby="play-title">
           <p className={styles.eyebrow}><span className={styles.liveDot} aria-hidden="true" /> 전국 아파트 순위 찾기</p>
           <h1 id="play-title" className={styles.title}>우리 아파트,<br />전국에서 <span className={styles.titleAccent}>몇 등일까?</span></h1>

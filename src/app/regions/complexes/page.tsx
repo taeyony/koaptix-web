@@ -38,10 +38,9 @@ export default async function RegionalComplexDirectory({searchParams}: {searchPa
   if (!data) notFound();
   const selected = filters.asOf ? directoryDateLabel(filters.asOf) : null;
   return <main className="mx-auto min-h-screen max-w-4xl px-4 py-8 text-ink sm:px-8">
-    <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--ko-border)] pb-4">
-      <Link href="/" prefetch={false} className="font-bold">KOAPTIX</Link>
+    <div className="border-b border-[var(--ko-border)] pb-4">
       <DirectoryModeNav active={byAmount ? "amount" : "directory"} filters={filters} />
-    </header>
+    </div>
     <h1 className="mt-7 text-3xl font-bold">{byAmount ? "산정 금액순" : "전체 단지"}</h1>
     <p className="mt-2 text-muted">{data.label}에서 찾을 수 있는 {number.format(data.scopedCount)}곳 · 공표 순위에 없는 단지도 함께 보여드려요.</p>
     {filters.universe === INTEGRATED_DIRECTORY_SCOPE && <a href="/regions/jeonnam-gwangju?view=map" className="ko-text-link inline-flex min-h-11 items-center">지도 보기</a>}
