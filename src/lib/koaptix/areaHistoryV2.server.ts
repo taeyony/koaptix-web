@@ -9,7 +9,7 @@ import type { PublicChartAnchor } from "./retainedChartPublication.server";
 
 type Values = (number | null)[];
 type Edition = {generation:string; source:string; dates:string[]; series:Record<string,[Values,Values]>; stock:Record<string,string>; labels:Record<string,string[]>};
-type Weekly = {date:string; generation:string; parent:string; source:string; prices:Record<string,number>; stock:Record<string,string>; limited:string[]};
+type Weekly = {date:string; generation:string; parent:string; source:string; prices:Partial<Record<string,number>>; stock:Partial<Record<string,string>>; limited:string[]};
 const weekly: readonly Weekly[] = weeklyData;
 let cache: Edition | undefined;
 function originalAreaHistory(id: string, anchor?: PublicChartAnchor, policy: "strict"|"retro" = stockPolicy.default === "retro" ? "retro" : "strict") {
