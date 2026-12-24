@@ -14,6 +14,7 @@ const siteTitle = "KOAPTIX | 우리 아파트 순위 찾기";
 
 export const metadata = {
   metadataBase: new URL('https://www.koaptix.com'),
+  verification: { other: { "naver-site-verification": "4896d03b490f1e7053366e354e82c0d9f078ebf0" } },
   title: siteTitle,
   description: "우리 아파트는 몇 등일까요? 실제 거래와 세대수로 추정한 단지 전체의 가치와 전국·지역별 순위를 확인해 보세요. 공식 가격지수나 투자 추천이 아닙니다.",
   openGraph: {
