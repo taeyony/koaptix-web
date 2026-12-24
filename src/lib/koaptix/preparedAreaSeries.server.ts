@@ -1,3 +1,4 @@
+import { revisedSeries } from "./historyRevision.server";
 import "server-only";
 import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
@@ -29,7 +30,7 @@ export function hasPreparedEstimate(id: string, amount?: number) {
   const site = currentBank()?.sites[id];
   return site?.category === "별도" && (amount === undefined || amount === site.target);
 }
-export function preparedSeries(id: string, period: AreaPeriod, anchor?: PublicChartAnchor, pointer?: Pointer): AreaSeries | null {
+function originalpreparedSeries(id: string, period: AreaPeriod, anchor?: PublicChartAnchor, pointer?: Pointer): AreaSeries | null {
   const data = currentBank();
   const site = data?.sites[id];
   if (!data || !site) return null;
@@ -42,4 +43,9 @@ export function preparedSeries(id: string, period: AreaPeriod, anchor?: PublicCh
   const current = !anchor ? findEstimate(id,pointer) : undefined;
   const estimateBasis = current && {date:current.date, coverage:current.coverage, twoCoverage:current.twoCoverage};
   return {dates, values, policy:"retro", cuts:[], estimatedRent:site.estimatedRent, reasons:site.reasons, estimateBasis};
+}
+
+export function preparedSeries(id: string, period: AreaPeriod, anchor?: PublicChartAnchor, pointer?: Pointer): AreaSeries | null {
+  const series = originalpreparedSeries(id,period,anchor,pointer);
+  return revisedSeries("prepared",id,period,anchor,series);
 }

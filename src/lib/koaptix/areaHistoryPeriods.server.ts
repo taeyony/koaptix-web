@@ -1,4 +1,8 @@
+import { revisedSeries } from "./historyRevision.server";
 import "server-only";
+import { preparedSeries } from "./preparedAreaSeries.server";
+import publishedWeeks from "./data/area-history-weekly.json";
+import editionRef from "./data/history-revision.json";
 import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import weeklyAsset from "./data/area-history-tuesdays.json";
@@ -20,7 +24,7 @@ function pickDates<T>(rows:Record<string,T> | undefined, dates:Set<string>) {
   return Object.fromEntries(Object.entries(rows ?? {}).filter(([date]) => dates.has(date)));
 }
 
-export function areaPeriodHistory(id:string, anchor:PublicChartAnchor | undefined, period:AreaPeriod) {
+function originalareaPeriodHistory(id:string, anchor:PublicChartAnchor | undefined, period:AreaPeriod) {
   const monthly = areaHistory(id, anchor);
   if (!monthly || !anchor) return null;
   if (period === "monthly") return monthly;
@@ -66,4 +70,62 @@ export function areaPeriodHistory(id:string, anchor:PublicChartAnchor | undefine
   }
   if (values.at(-1) !== anchor.marketCapKrw) return null;
   return {...monthly,dates,values,confirmedValues:values,cuts,reasons,reviewRanges:{},basketNotes:{},weeklySha256:weeklyAsset.sha256};
+}
+
+function datedSeries(id: string, anchor: PublicChartAnchor | undefined, period: AreaPeriod): AreaSeries | null {
+  const series = revisedSeries("base",id,period,anchor,originalareaPeriodHistory(id,anchor,period));
+  if (!series || period !== "yearly" || !series.revisionNotice) return series;
+  const monthly = revisedSeries("base",id,"monthly",anchor,originalareaPeriodHistory(id,anchor,"monthly"));
+  if (!monthly) throw Error("Annual source missing");
+  const cuts=series.dates.filter((end,j)=>j>0 && monthly.dates.some((d,k)=>
+    d>series.dates[j-1] && d<=end && (monthly.cuts.includes(d) || monthly.values[k]===null)));
+  return {...series,cuts:Array.from(new Set([...Object.keys(series.stockNotes??{}),...cuts]))};
+}
+
+// During the gap between publication and screen deployment the database knows the
+// next official point, but its fallback history predates the approved revision.
+// Replay the frozen edition through the same readers. Do not connect a new point
+// until that edition's household comparison has been built.
+const retained = publishedWeeks.at(-1);
+const retainedPrices: Partial<Record<string, number>> = retained?.prices ?? {};
+const retainedLimited = new Set(retained?.limited ?? []);
+
+function carryForward(id: string, period: AreaPeriod, current: PublicChartAnchor, incoming: AreaSeries): AreaSeries | null {
+  const price = retainedPrices[id];
+  if (!retained || !price) return incoming; // New entrant without an earlier official series.
+  if (current.publicationVersion <= editionRef.version || current.generationId === editionRef.generation ||
+      !current.publicationEventId || current.publicationEventId === editionRef.event ||
+      current.snapshotDate !== incoming.dates.at(-1) || current.marketCapKrw !== incoming.values.at(-1) ||
+      retained.date !== editionRef.date || retained.generation !== editionRef.generation) return null;
+
+  const previous: PublicChartAnchor = {
+    generationId: editionRef.generation, publicationEventId: editionRef.event,
+    publicationVersion: editionRef.version, snapshotDate: retained.date, marketCapKrw: price,
+    estimatedRent: retainedLimited.has(id),
+  };
+  const saved = preparedSeries(id,period,previous) ?? datedSeries(id,previous,period);
+  if (!saved || saved.dates.at(-1) !== retained.date || saved.values.at(-1) !== price) return null;
+  const sameYear = period === "yearly" && retained.date.slice(0,4) === current.snapshotDate.slice(0,4);
+  const end = saved.dates.length - Number(sameYear);
+  const start = incoming.dates.findIndex(day => day > retained.date);
+  if (start < 0) return null;
+  const later = incoming.dates.slice(start);
+  const dates = [...saved.dates.slice(0,end), ...later];
+  const values = [...saved.values.slice(0,end), ...incoming.values.slice(start)];
+  const reasons = {...saved.reasons};
+  for (const day of later) if (incoming.reasons?.[day]) reasons[day] = incoming.reasons[day];
+  const cuts = [...saved.cuts.filter(d=>dates.includes(d)),current.snapshotDate];
+  return {
+    ...incoming, dates, values, cuts, reasons, publicationPoint:saved.publicationPoint,
+    stockRule:saved.stockRule, stockNotes:saved.stockNotes, revisionNotice:saved.revisionNotice,
+    reviewRanges:saved.reviewRanges, basketNotes:saved.basketNotes,
+    priceLabels:pickDates(saved.priceLabels,new Set(dates)),
+    confirmedValues:values.map((v,i)=>saved.reviewRanges?.[dates[i]] ? null : v)
+  };
+}
+
+export function areaPeriodHistory(id:string, anchor:PublicChartAnchor | undefined, period:AreaPeriod): AreaSeries | null {
+  if (!anchor || anchor.snapshotDate <= editionRef.date) return datedSeries(id,anchor,period);
+  const incoming = originalareaPeriodHistory(id,anchor,period);
+  return incoming && carryForward(id,period,anchor,incoming);
 }
