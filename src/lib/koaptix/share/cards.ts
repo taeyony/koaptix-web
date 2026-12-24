@@ -75,7 +75,14 @@ function place(id:string,view:string,region?:string):Card {
   const estimate=estimatesById.get(id);
   const shown=hold || rank ? undefined : estimate?.krw ??
     (study?.kind==="조사" && !study.official ? study.won : view==="facts" ? currentSurvey(pointer,id)?.won : undefined);
-  const position=rank && !hold ? "전국 "+rank.toLocaleString("ko-KR")+"위" : hold ? "임대 세대 확인 중" : "공식 순위 없음";
+  const included = study?.official === null && !rank && !hold && shown === study.won;
+  if (included) {
+    const position = "추정 포함 " + study.rank + "위";
+    return {kind:"place", title:study.name, label:"전국 시가총액 · 추정 포함", location:study.location,
+      date:p.date, position, amount:"추정 " + amount(study.won),
+      description:[p.date + " 기준", study.location, "전국 " + position, "추정 시가총액 " + amount(study.won)].join(" · ")};
+  }
+  const position=rank && !hold ? "전국 "+rank.toLocaleString("ko-KR")+"위" : hold ? "임대 세대 확인 중" : shown ? "시가총액 추정" : "공식 순위 없음";
   const money=rank && won && !hold ? "시가총액 "+amount(won) : shown ? "추정 "+amount(shown) : undefined;
   return {kind:"place",title:name,label:"단지 전체 시가총액",location,date:p.date,position,amount:money,
     description:[p.date+" 기준",rank && !hold?"전국 공개 랭킹 "+position.slice(3):position,money,location,"단지 전체의 추정 시가총액 기준입니다."].filter(Boolean).join(" · ")};
@@ -150,6 +157,7 @@ export function share(view:string,url:string,id="",official=false):Metadata {
   const query=new URLSearchParams({v:edition,view:data===fallback?"default":view});
   if (data!==fallback && id) query.set("id",id);
   if (official) query.set("mode","official");
+  if (data.position?.includes("추정")) query.set("estimate","1");
   const image="/share-card?"+query;
   return {title,description,openGraph:{title,description,type:"website",siteName:"KOAPTIX",locale:"ko_KR",url,
     images:[{url:image,width:1200,height:630,alt:data.title+" · "+description}]},

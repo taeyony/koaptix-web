@@ -3,7 +3,7 @@ import type { Estimate } from "../../lib/koaptix/estimatedPublication.server";
 import { useEffect, useState } from "react";
 import type { FrequencyDisplay } from "../TradeFrequencyView";
 
-type Result = {id: string; name?: string; frequency: FrequencyDisplay | null; previousChart?: boolean; review?: string; estimate?: Estimate};
+type Result = {quote?: import("../EstimateQuote").EstimateQuote; id: string; name?: string; frequency: FrequencyDisplay | null; previousChart?: boolean; review?: string; estimate?: Estimate};
 export function useSheetFrequency(id: string | null, universe: string) {
   const [loaded, setLoaded] = useState<{key: string; result: Result} | null>(null);
   const key = JSON.stringify([id, universe, usePublicationRefreshKey()]);

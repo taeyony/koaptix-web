@@ -13,7 +13,7 @@ export async function generateMetadata({searchParams}:{searchParams:Promise<Reco
   const key=district?.[2].find(t=>t[0]===read("dong"))?.[0];
   const official=read("mode")==="official";
   const tags=key?share("dong","/regions/dong?district="+district![0]+"&dong="+key+(official?"&mode=official":""),key,official):share("towns","/regions/dong");
-  return {...tags,robots:{index:false,follow:true}};
+  return Object.keys(q).length ? {...tags,robots:{index:false,follow:true}} : {...tags,alternates:{canonical:"https://www.koaptix.com/regions/dong"}};
 }
 const money = (won: number) => won >= 1e12 ? (won / 1e12).toFixed(2) + "조 원" :
   won >= 1e8 ? (won / 1e8).toLocaleString("ko-KR", {maximumFractionDigits: 1}) + "억 원" : won.toLocaleString("ko-KR") + "원";

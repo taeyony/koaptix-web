@@ -520,8 +520,8 @@ export default function UniverseSelector({
       data-universe-selector-density={density}
     >
       {isToolbar ? <button type="button" onClick={() => setIsOpen(previous => !previous)} aria-expanded={isOpen} aria-controls={finderId}
-        data-testid="universe-finder-toggle" className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border border-[var(--ko-border)] bg-surface px-3 py-2 text-control text-ink">
-        <span className="text-muted">지역</span><strong data-testid="current-universe-label" data-universe-code={currentDisplayCode} data-universe-unavailable={currentValueUnavailable ? "true" : "false"}>{currentDisplayLabel}</strong><span aria-hidden="true">⌄</span>
+        data-testid="universe-finder-toggle" style={{fontFamily:"system-ui, sans-serif"}} className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border border-[var(--ko-border)] bg-surface px-3 py-2 text-control text-ink">
+        <span className="text-muted">지역</span><strong data-testid="current-universe-label" data-universe-code={currentDisplayCode} data-universe-unavailable={currentValueUnavailable ? "true" : "false"}>{currentDisplayLabel}</strong><span aria-hidden="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m3 6 5 5 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg></span>
       </button> : null}
       {!isToolbar && <div
         className={

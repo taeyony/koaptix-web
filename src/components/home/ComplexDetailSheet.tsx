@@ -1,4 +1,5 @@
 "use client";
+import { DatedEstimate } from "../EstimateQuote";
 import { calculationScope, detailRankLabel } from "../../lib/koaptix/detailPublication";
 import { PriceOrigin } from "./PriceOrigin";
 import { useReleaseState } from "../../hooks/useReleaseState";
@@ -441,6 +442,7 @@ function OpenComplexDetailSheet({
 
   const review = sheetFacts?.review;
   const estimate = sheetFacts?.estimate;
+  const quote = !item && !detail ? sheetFacts?.quote : undefined;
   const previousChart = !item && !detail && sheetFacts?.previousChart;
   if ((!item && !detail) || review || estimate) {
     if (!activeComplexId) return null;
@@ -454,7 +456,7 @@ function OpenComplexDetailSheet({
           />
 
           <section
-            style={!review && !estimate && !previousChart && !error ? {height: "90dvh"} : undefined}
+            style={!quote && !review && !estimate && !previousChart && !error ? {height: "90dvh"} : undefined}
             role="dialog"
             aria-modal="true"
             aria-labelledby="complex-detail-title"
@@ -470,7 +472,7 @@ function OpenComplexDetailSheet({
                   <p className="text-caption uppercase tracking-label text-cyan-300/70 sm:text-xs">
                     단지 상세 정보
                   </p>
-                  <h3 id="complex-detail-title" className="mt-1 truncate text-xl font-semibold tracking-heading sm:text-2xl">
+                  <h3 id="complex-detail-title" className="mt-1 break-words text-xl font-semibold tracking-heading sm:text-2xl">
                     {review || estimate?.name || sheetFacts?.name || (error ? "상세 정보를 불러오지 못했어요" : "단지 정보를 불러오고 있어요")}
                   </h3>
                 </div>
@@ -488,13 +490,14 @@ function OpenComplexDetailSheet({
 
             <div data-release-scroll={detailKey} className="min-h-0 overflow-y-auto px-4 pb-6 pt-4 sm:px-5">
               {review && <p className="my-4 text-xl font-semibold" data-testid="rental-review">임대 세대 확인 중</p>}
+              {quote && <DatedEstimate quote={quote} />}
               {estimate && <EstimateSummary row={estimate} />}
-              {!review && !estimate && !previousChart && !error && (
+              {!quote && !review && !estimate && !previousChart && !error && (
                 <div aria-hidden="true" className="mb-5 h-96 rounded-2xl bg-white/[0.03] md:h-64" />
               )}
               <TradeFrequencyView record={sheetFacts?.frequency ?? null} />
             {activeComplexId && <LatestVerifiedSaleClient complexId={activeComplexId} />}
-              {review || estimate || previousChart ? <PeriodAreaChart key={activeComplexId} complexId={String(activeComplexId)} /> : error ? (
+              {review || estimate || previousChart ? <PeriodAreaChart key={activeComplexId} complexId={String(activeComplexId)} /> : quote ? null : error ? (
                 <div className="rounded-2xl border border-rose-400/20 bg-rose-400/10 px-4 py-4 text-sm text-rose-200">
                   {error}
                 </div>

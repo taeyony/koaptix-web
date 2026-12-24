@@ -93,7 +93,7 @@ export function HomeV2Navigation() {
         <Link href="/" prefetch={false} className="v3-wordmark" aria-label="KOAPTIX 홈">
           <span className="v3-brand-mark" aria-hidden="true">K</span>KOAPTIX
         </Link>
-        <div className="v3-nav-links">
+        <div className="v3-nav-links" style={{fontFamily:"system-ui, sans-serif"}}>
           <Link prefetch={false} href={universeCode === "KOREA_ALL" ? "/ranking" : publishedDirectoryHref({universe:universeCode})}>랭킹</Link>
           {sectionLink(primarySections[0])}
           {sectionLink(primarySections[1])}
@@ -108,7 +108,7 @@ export function HomeV2Navigation() {
                 event.currentTarget.querySelector("summary")?.focus();
               }
             }}>
-            <summary>더보기 <span aria-hidden="true">⌄</span></summary>
+            <summary>더보기 <span aria-hidden="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m3 6 5 5 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg></span></summary>
             <div className="v3-more-list">
               <Link href={`/map?universe=${encodeURIComponent(universeCode)}`} prefetch={false}>상세 지도</Link>
               <Link href={complexDirectoryHref({universe:universeCode,order:"amount"})} prefetch={false}>전체 단지</Link>

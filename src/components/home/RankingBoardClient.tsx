@@ -1620,7 +1620,7 @@ export function RankingBoardClient({
                 {fresh && !hasRankComparisons && !boardPending && <span role="status" className="text-caption text-muted">7일 전 같은 기준의 순위표를 확인할 수 없어 현재 순위만 표시해요.</span>}
                 {hasRankComparisons && MOVEMENT_FILTER_OPTIONS.map(movement => <button key={movement.key} type="button" data-movement-filter={movement.key.toLowerCase()} aria-pressed={selectedMovementFilter === movement.key} onClick={() => setSelectedMovementFilter(movement.key)} className={`min-h-11 rounded-lg border px-2 py-2 sm:px-3 text-control font-semibold ${selectedMovementFilter === movement.key ? "border-accent bg-[var(--ko-accent-soft)] text-accent" : "border-[var(--ko-border)] bg-surface text-muted"}`}>{movement.label}</button>)}
               </div>
-              <div className="flex flex-wrap items-center gap-3 text-caption text-muted lg:ml-auto">
+              <div className="flex flex-wrap items-center gap-3 text-caption text-muted lg:ml-auto lg:min-w-[21rem] lg:justify-end">
                 {boardPending ? <span role="status">랭킹 불러오는 중</span> : null}
                 {presentationBoardItems.length > 0 || (!boardPending && !liveBoardError) ? (
                 <span aria-live="polite" data-testid="ranking-visible-count">{searchQuery.trim() ? (isDiscoverySearchPending ? "단지 검색 중" : needsSecondCharacter ? null :
@@ -1985,7 +1985,7 @@ export function RankingBoardClient({
               </div>}
             {renderDiscoveryCandidatesSection()}
             {boardPending && presentationBoardItems.length === 0 ? (
-              <div aria-busy="true" className="flex h-32 items-center justify-center"><SearchProgress label="공개 랭킹을 불러오고 있어요" /></div>
+              <div aria-busy="true" style={{fontFamily:"system-ui, sans-serif"}} className="flex h-32 items-center justify-center"><SearchProgress label="공개 랭킹을 불러오고 있어요" /></div>
             ) : liveBoardError && presentationBoardItems.length === 0 ? (
               <div
                 className="flex h-32 flex-col items-center justify-center gap-2 text-rose-300"

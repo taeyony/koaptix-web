@@ -2,9 +2,9 @@ import evidence from "./data/regional-survey.json";
 import "server-only";
 import data from "./data/top100-edition.json";
 import type { Board } from "../../components/study/Top100";
-import type { getHomeRankDate } from "./queries";
+import type { estimatesMatch } from "./estimatedPublication.server";
 
-type Pointer = NonNullable<Awaited<ReturnType<typeof getHomeRankDate>>>;
+type Pointer = Parameters<typeof estimatesMatch>[0];
 type Edition = Board & { publication: { date: string; event: string; generation: string; version: number } };
 
 export function currentTop100(current: Pointer | null | undefined): Board | null {

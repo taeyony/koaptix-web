@@ -1,3 +1,4 @@
+import { estimateMetadata } from "../../lib/koaptix/metadata";
 import { PublishedBlock } from "../../components/home/PublicationAutoRefresh";
 import { editionKey, verifyEdition } from "../../lib/koaptix/isrEdition.server";
 import { share } from "../../lib/koaptix/share/cards";
@@ -83,7 +84,8 @@ export async function generateMetadata({ searchParams }: { searchParams?: Promis
   const regional=scope.requestedUniverseCode!==DEFAULT_UNIVERSE_CODE;
   const suffix=regional?"?universe="+encodeURIComponent(scope.requestedUniverseCode):"";
   const key=view==="complex"?intent("complexId")+(regional?"@"+scope.requestedUniverseCode:""):scope.requestedUniverseCode;
-  const image=share(intent("asOf")?"default":view,view==="complex"?url+suffix:url,key);
+  const estimate = view==="complex" && !intent("asOf") ? await estimateMetadata(intent("complexId")!,url+suffix) : null;
+  const image=estimate ?? share(intent("asOf")?"default":view,view==="complex"?url+suffix:url,key);
   return {metadataBase:new URL(PUBLIC_SITE_ORIGIN),title,description,...image,alternates:{canonical},
     robots:{index:!scope.universeUnavailable && !filtered,follow:true}};
 }

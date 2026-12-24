@@ -1,7 +1,9 @@
+import { DatedEstimate } from "../../../components/EstimateQuote";
+import { ComplexShareActions } from "../../../components/ComplexShareActions";
+import { nationalPointer, topDetail } from "../../../lib/koaptix/topDetail.server";
 import { ResearchNote } from "../../../components/ResearchNote";
 import { currentTop100 } from "../../../lib/koaptix/top100.server";
 import { CloseRace, townLink } from "../../../lib/koaptix/regionalSurvey.server";
-import { getHomeRankDate as getTop100Edition } from "../../../lib/koaptix/queries";
 import { RankPair } from "../../../components/study/Top100";
 import { calculationScope, detailRankLabel } from "../../../lib/koaptix/detailPublication";
 import { weeklySaleRecord } from "../../../lib/koaptix/weeklySales.server";
@@ -13,7 +15,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { buildComplexMetadata } from "../../../lib/koaptix/metadata";
-import { getPublicPageComplexResult, publicRegionLabel } from "../../../lib/koaptix/publicPageData";
+import { PUBLIC_SITE_ORIGIN, getPublicPageComplexResult, publicRegionLabel } from "../../../lib/koaptix/publicPageData";
 import { resolveUniverseRequest } from "../../../lib/koaptix/universes";
 import { formatKrwCompact } from "../../../lib/formatters";
 import FormulaExplainer from "../../../components/home/FormulaExplainer";
@@ -63,10 +65,17 @@ export default async function ComplexSharePage({
   if (!/^[1-9]\d*$/.test(resolvedParams.id)) notFound();
   const scope = resolveUniverseRequest(query.universe ?? null, { capability: "ranking" });
   const code = scope.requestedUniverseCode;
+  const actions = <ComplexShareActions url={PUBLIC_SITE_ORIGIN + "/complex/" + resolvedParams.id} />;
+  const state = await topDetail(resolvedParams.id);
+  if (state?.kind === "missing") return <main className="mx-auto max-w-4xl px-4 py-10">
+    {actions}<h1 className="mt-6 text-2xl font-bold">지금은 단지 정보를 확인할 수 없어요.</h1>
+    <Link className="text-accent underline" href="/ranking">전국 순위 보기</Link>
+  </main>;
+  const held = state?.kind === "estimate" && state.quote.previous ? state.quote : null;
   const review = await activeReview(resolvedParams.id);
   const weekly = await weeklySaleRecord(resolvedParams.id);
   if (review) return <main className="mx-auto max-w-4xl px-4 py-10">
-    <h1 className="text-3xl font-bold">{review}</h1>
+    {actions}<h1 className="mt-6 text-3xl font-bold">{review}</h1>
     <p className="my-4 text-xl font-semibold" data-testid="rental-review">임대 세대 확인 중</p>
     {weekly && <LatestVerifiedSale complexId={resolvedParams.id} asOf={weekly.asOf} confirmedOnly={weekly.confirmedOnly} sale={summarizeLatestSales(weekly.sales)} />}
     <p>확인된 매매는 볼 수 있어요. 임대 세대를 확인할 때까지 이번 시총과 순위에서 제외했어요.</p>
@@ -75,15 +84,15 @@ export default async function ComplexSharePage({
     <Link className="mr-4 text-accent underline" href={`/ranking?universe=KOREA_ALL&complexId=${resolvedParams.id}`}>단지 상세 정보 보기 ↗</Link><Link className="text-accent underline" href={`/complex/${resolvedParams.id}/facts`}>단지 정보와 실거래 내역</Link>
   </main>;
   const [result, nationalEdition] = await Promise.all([getPublicPageComplexResult(resolvedParams.id, code),
-    getTop100Edition("KOREA_ALL").catch(()=>null)]);
+    nationalPointer()]);
   const town = townLink(nationalEdition, resolvedParams.id);
   const top = currentTop100(nationalEdition)?.rows.find(item=>item.id===resolvedParams.id);
   const topRow = code === "KOREA_ALL" || top?.official === null ? top : undefined;
-  const row = result.row;
+  const row = state?.kind === "official" ? state.row : result.row;
   const estimate = !row ? findEstimate(resolvedParams.id,nationalEdition) : undefined;
   const previousName = result.status === "not_found" ? previousChartName(resolvedParams.id, nationalEdition) : undefined;
   const research = !row && topRow?.kind === "조사" && topRow.official === null ? topRow : undefined;
-  const currentEstimate = Boolean(estimate || research);
+  const currentEstimate = Boolean(estimate || research || held);
   const showSales = !currentEstimate || (weekly && !weekly.historical && weekly.sales.length > 0);
   const facts = !row && !currentEstimate && !previousName ? getLocalComplexFacts(resolvedParams.id) : null;
   const archivedLocal = currentEstimate ? null : facts ? {name:facts.name, latestSale:summarizeLatestSales(facts.sales)} : getLocalSaleSnapshot(resolvedParams.id);
@@ -110,13 +119,17 @@ export default async function ComplexSharePage({
     className="min-h-screen bg-[var(--ko-bg)] px-4 py-6 text-ink sm:px-8" data-testid="public-complex-page">
     <div className="mx-auto max-w-4xl">
       <article className="py-10" data-testid="public-complex-summary">
-        <p className="text-control font-semibold text-accent">{publicRegionLabel(code)} · 공개 아파트 랭킹</p>
-        <h1 className="mt-3 text-3xl font-bold leading-tight sm:text-5xl">{topRow?.name ?? row?.apt_name_ko ?? estimate?.name ?? previousName ?? local?.name ?? (result.status === "unavailable" ? "단지 정보를 불러오지 못했어요" : "공개 순위를 확인하지 못했어요")}</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-2">
+          <p className="text-control font-semibold text-accent">{held ? "전국 · 추정 포함 순위" : publicRegionLabel(row?.universe_code ?? code) + " · 공개 아파트 랭킹"}</p>
+          {actions}
+        </div>
+        <h1 className="mt-3 text-3xl font-bold leading-tight sm:text-5xl">{held?.name ?? topRow?.name ?? row?.apt_name_ko ?? estimate?.name ?? previousName ?? local?.name ?? (result.status === "unavailable" ? "단지 정보를 불러오지 못했어요" : "공개 순위를 확인하지 못했어요")}</h1>
         {town && <a href={town.href} className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-accent">{town.text} ↗</a>}
         {town?.race ? <CloseRace race={town.race}/> : town && town.overlap.length > 0 && <p className="break-words text-sm leading-6 text-muted">동 순위 보류 · 선두와 조사 추정 금액의 차이가 작아요.</p>}
         {town && town.reasons.length > 0 && <p className="break-words text-sm leading-6 text-muted">
           동 순위 보류 · 금액 미확인 단지 {town.reasons.join(" · ")}
         </p>}
+        {held && <DatedEstimate quote={held} />}
         {topRow && <section aria-label="전국 순위"><small>{topRow.location}</small><RankPair row={topRow}/>{topRow.official==null && !estimate && <p>{topRow.won.toLocaleString("ko-KR")}원 <span className="estimate-tag">추정</span></p>}</section>}
         {estimate && <EstimateNote row={estimate} />}
         {row ? <>
@@ -153,7 +166,7 @@ export default async function ComplexSharePage({
         {canExplainAbsence && <UnrankedReason id={resolvedParams.id} facts={facts} />}
         {!previousName && !currentEstimate && code === "KOREA_ALL" && result.status === "not_found" && !savedRank && !facts?.valuation?.published && <HouseholdCorrectionNote id={resolvedParams.id} />}
         {(row || facts || estimate) && <TradeFrequencyCard id={resolvedParams.id} pointer={row} archived={previousFrequency(facts?.valuation?.groups, facts?.households, savedRank?.sourceCutoff)} />}
-        {!currentEstimate && (row || local || previousName) && <PeriodAreaChart key={"v2-"+resolvedParams.id} complexId={resolvedParams.id} eventId={row?.publication_event_id} />}
+        {(!currentEstimate || previousName) && (row || local || previousName) && <PeriodAreaChart key={"v2-"+resolvedParams.id} complexId={resolvedParams.id} eventId={row?.publication_event_id} />}
         {!previousName && !currentEstimate && (row || local) && canRequestMonthlyReference(resolvedParams.id, code, !!row) &&
           <ScopedMonthlyReferenceChart key={resolvedParams.id} complexId={resolvedParams.id} />}
         {showSales && (row || local) ? <LatestVerifiedSale complexId={resolvedParams.id} asOf={weekly?.asOf} confirmedOnly={weekly?.confirmedOnly} sale={local?.latestSale ?? null} /> : null}
