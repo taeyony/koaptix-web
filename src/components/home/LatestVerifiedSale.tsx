@@ -26,7 +26,9 @@ export function LatestVerifiedSale({complexId, sale, confirmedOnly, asOf = ARCHI
         {sale.maxAreaM2 !== sale.minAreaM2 ? " ~ " + sale.maxAreaM2 : ""}㎡
         {sale.count > 1 ? ` · 같은 날 ${sale.count}건` : sale.floor !== null ? ` · ${sale.floor}층` : ""}
       </p>
-    </> : <p className="mt-2 text-control text-muted" role="status">{status === "loading"
+    </> : <p className={status === "loading" && showAreaComparisonLink
+      ? "mt-2 min-h-[5.15rem] text-control text-muted sm:min-h-[3.75rem]"
+      : "mt-2 text-control text-muted"} role="status">{status === "loading"
       ? "최근 거래를 불러오고 있어요." : status === "error"
         ? "최근 거래 요약을 불러오지 못했어요." : `${asOf}까지 확보한 신고 중 이 단지로 확인된 매매가 없어요.`}</p>}
     {historyHref && <div className="mt-1 flex flex-wrap gap-x-5">

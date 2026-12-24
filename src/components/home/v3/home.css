@@ -143,3 +143,9 @@ body:has(.home-v3) > [data-testid="limited-beta-notice"] > div {
 
 @media(min-width:901px){.wk-grid{row-gap:0}.wk-grid .v3-hero-play{margin-top:14px}}
 @media(max-width:460px){.v3-hero .wk-grid h1{font-size:min(31.2px,7.12vw);line-height:36.2px}}
+
+/* Match the two navigation layouts only while the complex page has its fallback links. */
+body:has([data-testid="public-complex-page"]) > nav[aria-label="주요 메뉴"]:not(.v3-nav) { min-height: 63px; }
+@media (max-width: 760px) {
+  body:has([data-testid="public-complex-page"]) > nav[aria-label="주요 메뉴"]:not(.v3-nav) { min-height: 90px; }
+}

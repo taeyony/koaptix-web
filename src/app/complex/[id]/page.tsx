@@ -5,7 +5,7 @@ import { getHomeRankDate as getTop100Edition } from "../../../lib/koaptix/querie
 import { RankPair } from "../../../components/study/Top100";
 import { calculationScope, detailRankLabel } from "../../../lib/koaptix/detailPublication";
 import { weeklySaleRecord } from "../../../lib/koaptix/weeklySales.server";
-import { activeReview } from "../../../lib/koaptix/rentalReview.server";
+import { activeReview, previousChartName } from "../../../lib/koaptix/rentalReview.server";
 import { findEstimate } from "../../../lib/koaptix/estimatedPublication.server";
 import { EstimateNote } from "../../../components/EstimateNote";
 import { ComplexFactsSummary } from "../../../components/ComplexFactsSummary";
@@ -81,10 +81,11 @@ export default async function ComplexSharePage({
   const topRow = code === "KOREA_ALL" || top?.official === null ? top : undefined;
   const row = result.row;
   const estimate = !row ? findEstimate(resolvedParams.id,nationalEdition) : undefined;
+  const previousName = result.status === "not_found" ? previousChartName(resolvedParams.id, nationalEdition) : undefined;
   const research = !row && topRow?.kind === "조사" && topRow.official === null ? topRow : undefined;
   const currentEstimate = Boolean(estimate || research);
   const showSales = !currentEstimate || (weekly && !weekly.historical && weekly.sales.length > 0);
-  const facts = !row && !currentEstimate ? getLocalComplexFacts(resolvedParams.id) : null;
+  const facts = !row && !currentEstimate && !previousName ? getLocalComplexFacts(resolvedParams.id) : null;
   const archivedLocal = currentEstimate ? null : facts ? {name:facts.name, latestSale:summarizeLatestSales(facts.sales)} : getLocalSaleSnapshot(resolvedParams.id);
   const local = weekly ? (weekly.name || archivedLocal || row ? {
     name: facts?.name ?? row?.apt_name_ko ?? weekly.name ?? archivedLocal?.name,
@@ -105,12 +106,12 @@ export default async function ComplexSharePage({
     household_count: row.household_count == null ? null : households,
   });
   const comparisonHref = row ? getComparisonStartPath(row) : null;
-  return <main data-publication-paused={!topRow && !row && !estimate && !local ? true : undefined}
+  return <main data-publication-paused={!topRow && !row && !estimate && !previousName && !local ? true : undefined}
     className="min-h-screen bg-[var(--ko-bg)] px-4 py-6 text-ink sm:px-8" data-testid="public-complex-page">
     <div className="mx-auto max-w-4xl">
       <article className="py-10" data-testid="public-complex-summary">
         <p className="text-control font-semibold text-accent">{publicRegionLabel(code)} · 공개 아파트 랭킹</p>
-        <h1 className="mt-3 text-3xl font-bold leading-tight sm:text-5xl">{topRow?.name ?? row?.apt_name_ko ?? estimate?.name ?? local?.name ?? (result.status === "unavailable" ? "단지 정보를 불러오지 못했어요" : "공개 순위를 확인하지 못했어요")}</h1>
+        <h1 className="mt-3 text-3xl font-bold leading-tight sm:text-5xl">{topRow?.name ?? row?.apt_name_ko ?? estimate?.name ?? previousName ?? local?.name ?? (result.status === "unavailable" ? "단지 정보를 불러오지 못했어요" : "공개 순위를 확인하지 못했어요")}</h1>
         {town && <a href={town.href} className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-accent">{town.text} ↗</a>}
         {town?.race ? <CloseRace race={town.race}/> : town && town.overlap.length > 0 && <p className="break-words text-sm leading-6 text-muted">동 순위 보류 · 선두와 조사 추정 금액의 차이가 작아요.</p>}
         {town && town.reasons.length > 0 && <p className="break-words text-sm leading-6 text-muted">
@@ -119,7 +120,7 @@ export default async function ComplexSharePage({
         {topRow && <section aria-label="전국 순위"><small>{topRow.location}</small><RankPair row={topRow}/>{topRow.official==null && !estimate && <p>{topRow.won.toLocaleString("ko-KR")}원 <span className="estimate-tag">추정</span></p>}</section>}
         {estimate && <EstimateNote row={estimate} />}
         {row ? <>
-          <p className="mt-4 text-body text-muted">{[row.sigungu_name, row.legal_dong_name].filter(Boolean).join(" ")} · 순위·시총 기준일 <time dateTime={row.snapshot_date}>{row.snapshot_date}</time> · 공표일 <time dateTime={row.published_at}>{new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Seoul"}).format(new Date(row.published_at))}</time></p>
+          <p className="mt-4 text-body text-muted">{[row.sigungu_name, row.legal_dong_name].filter(Boolean).join(" ")}<span className="block sm:inline"><span className="hidden sm:inline"> · </span>순위·시총 기준일 <time className="inline-block whitespace-nowrap sm:inline" dateTime={row.snapshot_date}>{row.snapshot_date}</time></span> <span className="block sm:inline"><span className="hidden sm:inline">· </span>공표일 <time className="inline-block whitespace-nowrap sm:inline" dateTime={row.published_at}>{new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Seoul"}).format(new Date(row.published_at))}</time></span></p>
           <dl className="mt-8 grid gap-4 sm:grid-cols-3">
             {[...(row.regionalRankNote ? [{label:"지역 순위",value:row.regionalRankNote,date:row.snapshot_date}] : []), ...(code === "KOREA_ALL" && row.universe_code !== code ? [{label:"전국 순위",value:"전국 순위 확인 중",date:row.snapshot_date}] : []), { label: detailRankLabel(row), value: `${Number(row.rank_all).toLocaleString("ko-KR")}위`, date: row.snapshot_date },
               { label: calculationScope(row.household_count, row.total_household_count) || phase?.publishedScope ? "순위 기준일 추정 시가총액" : "단지 전체 추정 시가총액", value: formatKrwCompact(row.market_cap_krw),
@@ -136,7 +137,7 @@ export default async function ComplexSharePage({
             : <p className="mt-5 text-caption text-muted">공개 순위·지역·기준일이 확인된 단지만 비교할 수 있어요.</p>}
           <p className="mt-6 max-w-copy text-body leading-copy text-muted">실제 거래와 면적별 세대수를 바탕으로 계산한 단지 전체의 추정 가치예요. 집 한 채의 가격이나 실제 자금 유입액을 뜻하지 않습니다.</p>
           <div className="mt-6"><FormulaExplainer /></div>
-        </> : currentEstimate ? (research ? <ResearchNote row={research} pointer={nationalEdition}/> : null) : <>
+        </> : previousName ? null : currentEstimate ? (research ? <ResearchNote row={research} pointer={nationalEdition}/> : null) : <>
           {topRow && topRow.official === null ? (
             <p role="status" className="mt-5 text-body leading-copy text-muted">
               공식 순위에는 아직 들지 않았어요. 위 금액은 추정이에요.
@@ -148,12 +149,12 @@ export default async function ComplexSharePage({
           <FactsValuationCard id={resolvedParams.id} evidence={facts.valuation} households={facts.households} ranking={savedRank} /></>}
           {canExplainAbsence && <PublishedAmountComparison id={resolvedParams.id} facts={facts} />}
         </>}
-        {!currentEstimate && !facts && code === "KOREA_ALL" && result.status === "not_found" && augustDirectoryReason(resolvedParams.id) && <p data-testid="unranked-reason" className="my-4 text-sm text-muted">2026-08-31 기준 · {augustDirectoryReason(resolvedParams.id)}</p>}
+        {!previousName && !currentEstimate && !facts && code === "KOREA_ALL" && result.status === "not_found" && augustDirectoryReason(resolvedParams.id) && <p data-testid="unranked-reason" className="my-4 text-sm text-muted">2026-08-31 기준 · {augustDirectoryReason(resolvedParams.id)}</p>}
         {canExplainAbsence && <UnrankedReason id={resolvedParams.id} facts={facts} />}
-        {!currentEstimate && code === "KOREA_ALL" && result.status === "not_found" && !savedRank && !facts?.valuation?.published && <HouseholdCorrectionNote id={resolvedParams.id} />}
+        {!previousName && !currentEstimate && code === "KOREA_ALL" && result.status === "not_found" && !savedRank && !facts?.valuation?.published && <HouseholdCorrectionNote id={resolvedParams.id} />}
         {(row || facts || estimate) && <TradeFrequencyCard id={resolvedParams.id} pointer={row} archived={previousFrequency(facts?.valuation?.groups, facts?.households, savedRank?.sourceCutoff)} />}
-        {!currentEstimate && (row || local) && <PeriodAreaChart key={"v2-"+resolvedParams.id} complexId={resolvedParams.id} eventId={row?.publication_event_id} />}
-        {!currentEstimate && (row || local) && canRequestMonthlyReference(resolvedParams.id, code, !!row) &&
+        {!currentEstimate && (row || local || previousName) && <PeriodAreaChart key={"v2-"+resolvedParams.id} complexId={resolvedParams.id} eventId={row?.publication_event_id} />}
+        {!previousName && !currentEstimate && (row || local) && canRequestMonthlyReference(resolvedParams.id, code, !!row) &&
           <ScopedMonthlyReferenceChart key={resolvedParams.id} complexId={resolvedParams.id} />}
         {showSales && (row || local) ? <LatestVerifiedSale complexId={resolvedParams.id} asOf={weekly?.asOf} confirmedOnly={weekly?.confirmedOnly} sale={local?.latestSale ?? null} /> : null}
         {!currentEstimate && weekly && !weekly.sales.length && archivedLocal?.latestSale && <Link className="ko-text-link" href={`/complex/${resolvedParams.id}/facts?salesEdition=archive#sales-heading`}>이전 실거래 기록 보기</Link>}

@@ -441,6 +441,7 @@ function OpenComplexDetailSheet({
 
   const review = sheetFacts?.review;
   const estimate = sheetFacts?.estimate;
+  const previousChart = !item && !detail && sheetFacts?.previousChart;
   if ((!item && !detail) || review || estimate) {
     if (!activeComplexId) return null;
 
@@ -453,6 +454,7 @@ function OpenComplexDetailSheet({
           />
 
           <section
+            style={!review && !estimate && !previousChart && !error ? {height: "90dvh"} : undefined}
             role="dialog"
             aria-modal="true"
             aria-labelledby="complex-detail-title"
@@ -487,9 +489,12 @@ function OpenComplexDetailSheet({
             <div data-release-scroll={detailKey} className="min-h-0 overflow-y-auto px-4 pb-6 pt-4 sm:px-5">
               {review && <p className="my-4 text-xl font-semibold" data-testid="rental-review">임대 세대 확인 중</p>}
               {estimate && <EstimateSummary row={estimate} />}
+              {!review && !estimate && !previousChart && !error && (
+                <div aria-hidden="true" className="mb-5 h-96 rounded-2xl bg-white/[0.03] md:h-64" />
+              )}
               <TradeFrequencyView record={sheetFacts?.frequency ?? null} />
             {activeComplexId && <LatestVerifiedSaleClient complexId={activeComplexId} />}
-              {review || estimate ? <PeriodAreaChart key={activeComplexId} complexId={String(activeComplexId)} /> : error ? (
+              {review || estimate || previousChart ? <PeriodAreaChart key={activeComplexId} complexId={String(activeComplexId)} /> : error ? (
                 <div className="rounded-2xl border border-rose-400/20 bg-rose-400/10 px-4 py-4 text-sm text-rose-200">
                   {error}
                 </div>
@@ -592,6 +597,7 @@ function OpenComplexDetailSheet({
         />
 
         <section
+          style={{ height: "90dvh" }}
           role="dialog"
           aria-modal="true"
           aria-labelledby="complex-detail-title"

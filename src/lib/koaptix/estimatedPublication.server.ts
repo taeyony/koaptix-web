@@ -12,6 +12,17 @@ export function estimatesMatch(pointer: Pointer | null | undefined) {
 export function findEstimate(id: string, pointer: Pointer | null | undefined) {
   return estimatesMatch(pointer) ? index.get(id) : undefined;
 }
+// The old edition is only a lookup key for a dated chart, never for a live quote.
+export function previousChartEdition(pointer: Pointer | null | undefined): Pointer | undefined {
+  if (!pointer || !data.event || !data.generation ||
+      !pointer.generation_id || !pointer.publication_event_id ||
+      pointer.generation_id === data.generation || pointer.publication_event_id === data.event ||
+      Number(pointer.publication_version) !== data.version + 1 ||
+      !(Date.parse(pointer.snapshot_date) > Date.parse(data.date))) return;
+  return {snapshot_date:data.date, generation_id:data.generation,
+    publication_event_id:data.event, publication_version:data.version};
+}
+
 export async function activeEstimates() {
   const pointer = await getHomeRankDate("KOREA_ALL").catch(() => null);
   return estimatesMatch(pointer) ? {date:data.date, rows} : null;

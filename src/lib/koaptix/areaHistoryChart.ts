@@ -12,6 +12,7 @@ export type AreaSeries = Partial<MonthlyReview> & {
   reasons?: Record<string, string>;
   priceLabels?: Record<string,string[]>;
   revisionNotice?: string;
+  previousChart?: "estimate" | "review";
   stockNotes?: Record<string,string>;
   stockRule?: string;
   confirmedValues?: (number|null)[];

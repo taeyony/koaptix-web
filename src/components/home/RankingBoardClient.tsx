@@ -1563,6 +1563,8 @@ export function RankingBoardClient({
             : "rounded-2xl border-slate-700/50 bg-[#0b1118]/90 shadow-[0_0_0_1px_rgba(255,255,255,0.03),0_18px_40px_rgba(0,0,0,0.4)]"
         } ${useInternalScroll ? "h-full overflow-hidden" : "overflow-visible"
           }`}
+        style={isWeeklyMovementFullBoard && boardPending && !presentationBoardItems.length
+          ? { minHeight: "100svh" } : undefined}
         data-testid="ranking-board"
         data-universe-code={boardUniverseCode}
         data-api-base-path={apiBasePath}
@@ -1613,12 +1615,12 @@ export function RankingBoardClient({
                 <option value="rank">시가총액 순위순</option>{hasRankComparisons && <><option value="rank-up">순위가 많이 오른 순</option><option value="rank-down">순위가 많이 내린 순</option></>}<option value="cap-up" disabled={!hasCapComparisons}>시총 증가율순{hasCapComparisons ? "" : " · 비교 준비 중"}</option><option value="cap-down" disabled={!hasCapComparisons}>시총 감소율순{hasCapComparisons ? "" : " · 비교 준비 중"}</option>
               </select></label>
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap gap-2" role="group" aria-label="공통 단지 순위 비교" data-testid="ranking-movement-filters">
+            <div className="flex min-h-[4.55rem] flex-col items-start justify-center gap-2 lg:min-h-11 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex min-h-11 flex-wrap items-center gap-2 empty:hidden" role="group" aria-label="공통 단지 순위 비교" data-testid="ranking-movement-filters">
                 {fresh && !hasRankComparisons && !boardPending && <span role="status" className="text-caption text-muted">7일 전 같은 기준의 순위표를 확인할 수 없어 현재 순위만 표시해요.</span>}
-                {hasRankComparisons && MOVEMENT_FILTER_OPTIONS.map(movement => <button key={movement.key} type="button" data-movement-filter={movement.key.toLowerCase()} aria-pressed={selectedMovementFilter === movement.key} onClick={() => setSelectedMovementFilter(movement.key)} className={`min-h-11 rounded-lg border px-3 py-2 text-control font-semibold ${selectedMovementFilter === movement.key ? "border-accent bg-[var(--ko-accent-soft)] text-accent" : "border-[var(--ko-border)] bg-surface text-muted"}`}>{movement.label}</button>)}
+                {hasRankComparisons && MOVEMENT_FILTER_OPTIONS.map(movement => <button key={movement.key} type="button" data-movement-filter={movement.key.toLowerCase()} aria-pressed={selectedMovementFilter === movement.key} onClick={() => setSelectedMovementFilter(movement.key)} className={`min-h-11 rounded-lg border px-2 py-2 sm:px-3 text-control font-semibold ${selectedMovementFilter === movement.key ? "border-accent bg-[var(--ko-accent-soft)] text-accent" : "border-[var(--ko-border)] bg-surface text-muted"}`}>{movement.label}</button>)}
               </div>
-              <div className="flex flex-wrap items-center gap-3 text-caption text-muted">
+              <div className="flex flex-wrap items-center gap-3 text-caption text-muted lg:ml-auto">
                 {boardPending ? <span role="status">랭킹 불러오는 중</span> : null}
                 {presentationBoardItems.length > 0 || (!boardPending && !liveBoardError) ? (
                 <span aria-live="polite" data-testid="ranking-visible-count">{searchQuery.trim() ? (isDiscoverySearchPending ? "단지 검색 중" : needsSecondCharacter ? null :

@@ -1,5 +1,5 @@
 import { findEstimate } from "../../../lib/koaptix/estimatedPublication.server";
-import { reviewName } from "../../../lib/koaptix/rentalReview.server";
+import { reviewName, previousChartName } from "../../../lib/koaptix/rentalReview.server";
 import { getHomeRankDate } from "../../../lib/koaptix/queries";
 import { frequencyForSite, previousFrequency } from "../../../components/TradeFrequencyCard";
 import { getLocalComplexFacts, getFactsRankForPublication } from "../../../lib/koaptix/complexFacts.server";
@@ -15,5 +15,6 @@ export async function GET(request: Request) {
   const archived = previousFrequency(facts?.valuation?.groups, facts?.households, rank?.sourceCutoff);
   const frequency = await frequencyForSite({id, archived, pointer: result.row});
   const current = await getHomeRankDate("KOREA_ALL").catch(() => null);
-  return Response.json({id, name: facts?.name, frequency, estimate: findEstimate(id, current), review: reviewName(id, current)}, {headers: {"Cache-Control": "no-store"}});
+  const previous = result.status === "not_found" ? previousChartName(id, current) : undefined;
+  return Response.json({id, name: previous ?? facts?.name, previousChart: previous ? true : undefined, frequency, estimate: findEstimate(id, current), review: reviewName(id, current)}, {headers: {"Cache-Control": "no-store"}});
 }

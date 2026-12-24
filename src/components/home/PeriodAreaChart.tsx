@@ -72,6 +72,9 @@ export function PeriodPlot({series:s,period}:{series:AreaSeries; period:AreaPeri
   const ticks=Array.from(new Set([0,Math.floor((dates.length-1)/2),dates.length-1]));
   const name=periodNames[period];
   return <div data-area-period={period}>
+    {s.previousChart && <p data-previous-chart={s.previousChart} role="status" className="mt-2 text-sm text-ink">
+      {dates.at(-1)} 기준 {s.previousChart === "review" ? "과거 기록이에요." : "별도 추정치예요."} 새 판 계산은 아직 반영되지 않았어요.
+    </p>}
     {s.revisionNotice && <p data-revision-summary className="mt-2 text-sm text-muted">과거 신고를 보완해 차트를 다시 계산했어요.</p>}
     <p className="mt-4 text-xs text-muted">시가총액 ({unit.name})</p>
     <svg viewBox="0 0 500 184" width="100%" role="group" aria-label={name+" 시가총액 차트"} tabIndex={0}

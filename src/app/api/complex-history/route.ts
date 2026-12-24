@@ -62,10 +62,29 @@ export async function GET(request: Request) {
       const {hasReview,reviewName,previousReviewAnchor}=await import("../../../lib/koaptix/rentalReview.server");
       const needsEstimate = complexIds.some(hasReview) || complexIds.some(id => !anchors[id] && hasPreparedEstimate(id));
       const pointer = needsEstimate ? await (await import("../../../lib/koaptix/queries")).getHomeRankDate("KOREA_ALL") : null;
-      const series = Object.fromEntries(complexIds.map(id => [
-        id, reviewName(id,pointer) ? areaPeriodHistory(id,previousReviewAnchor(id),mode) :
-          preparedSeries(id, mode, anchors[id], pointer) ?? areaPeriodHistory(id, anchors[id], mode)
-      ]));
+      if (needsEstimate && !pointer) throw Error("Chart edition unavailable");
+      if (pointer && complexIds.some(id => {
+        const a = anchors[id];
+        return a && (a.snapshotDate !== pointer.snapshot_date || a.generationId !== pointer.generation_id ||
+          a.publicationEventId !== pointer.publication_event_id || Number(a.publicationVersion) !== Number(pointer.publication_version));
+      })) throw Error("Chart edition changed while loading");
+      const previous = pointer
+        ? (await import("../../../lib/koaptix/estimatedPublication.server")).previousChartEdition(pointer)
+        : undefined;
+      const series = Object.fromEntries(complexIds.map(id => {
+        const anchor = anchors[id];
+        // Never fall through to the prior estimate for a newly ranked site.
+        if (!anchor && previous) {
+          const review = reviewName(id,previous);
+          const saved = review ? areaPeriodHistory(id,previousReviewAnchor(id),mode)
+                               : preparedSeries(id,mode,undefined,previous);
+          if (saved && (review || saved.estimateBasis)) {
+            return [id, {...saved, previousChart: review ? "review" : "estimate"}];
+          }
+        }
+        return [id, reviewName(id,pointer) ? areaPeriodHistory(id,previousReviewAnchor(id),mode) :
+          preparedSeries(id, mode, anchor, pointer) ?? areaPeriodHistory(id, anchor, mode)];
+      }));
       return Response.json({mode,method:"third_day_inclusive_avg_12m",series},{headers:{"Cache-Control":"private, no-store"}});
     } catch { return Response.json({error:"Current chart reference unavailable"},{status:503,headers:{"Cache-Control":"no-store"}}); }
   }

@@ -1,6 +1,6 @@
 import "server-only";
 import data from "./data/estimated-publication.json";
-import { estimatesMatch } from "./estimatedPublication.server";
+import { estimatesMatch, previousChartEdition, findEstimate } from "./estimatedPublication.server";
 import { getHomeRankDate } from "./queries";
 import type { PublicChartAnchor } from "./retainedChartPublication.server";
 
@@ -19,6 +19,12 @@ const previous: Readonly<Record<string,number>> = {
 };
 export function reviewName(id:string, pointer:Pointer) {
   return estimatesMatch(pointer) ? holds[id] : undefined;
+}
+export function previousChartName(id:string, pointer:Pointer) {
+  const previous = previousChartEdition(pointer);
+  if (!previous) return;
+  return findEstimate(id, previous)?.name ??
+    (previousReviewAnchor(id) ? reviewName(id, previous) : undefined);
 }
 export async function activeReview(id:string) {
   if (!holds[id]) return undefined;
